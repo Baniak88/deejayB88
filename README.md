@@ -47,6 +47,19 @@ z możliwością ręcznej zmiany w **Ustawieniach (⚙)**.
   (zgodność Camelot + BPM ±6%, z uwzględnieniem pół/podwójnego tempa), łączny czas.
 - **Historia**: każde odtworzenie (≥15 s) zapisuje się automatycznie z godziną, pogrupowane w sesje.
 - Eksport/import setu do **JSON**, eksport tracklisty do **TXT**, **CSV** i **M3U**; eksport setu jako playlisty Spotify.
+- **Import playlist M3U/M3U8** jako setu (Sety → *Importuj playlistę (M3U)*): utwory są dopasowywane do biblioteki
+  po nazwie pliku, a potem po tytule i wykonawcy; reszta dostaje oznaczenie „brak pliku lokalnego” i – jeśli playlista
+  zawiera link (np. YouTube Music) – przycisk ↗ otwierający go.
+
+### Współpraca z MusicFlow
+deejayB88 i [MusicFlow](https://github.com/Baniak88/MusicFlow) używają tego samego formatu rozszerzonego M3U
+(`#EXTM3U`, `#PLAYLIST:`, `#EXTINF:czas,Wykonawca - Tytuł`):
+- **MusicFlow → deejayB88**: w MusicFlow wyeksportuj playlistę do M3U, w deejayB88 wybierz Sety → *Importuj playlistę (M3U)*.
+  Utwory, które masz jako pliki lokalne, od razu da się załadować na decki; utwory z YouTube Music zostają na liście z linkiem.
+- **deejayB88 → MusicFlow**: Sety → Eksport → *Playlista (M3U)* i zaimportuj plik w MusicFlow.
+
+Dźwięk z YouTube Music nie trafia do miksera – z tych samych powodów co w przypadku Spotify (regulamin, brak legalnego
+dostępu do strumienia). Miksowane są wyłącznie pliki lokalne.
 
 ### Spotify
 - Logowanie OAuth 2.0 **PKCE** (bez backendu), przeglądanie playlist i polubionych utworów.

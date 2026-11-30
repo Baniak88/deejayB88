@@ -7,6 +7,7 @@ import { totalDuration, moveItem, suggestNext, exportTxt, exportCsv, exportM3u, 
 import { saveBlob } from '../library/storage';
 import { chooseFrom, promptText, confirmDialog } from './modal';
 import { keyBadge } from './trackBits';
+import { parseM3u, matchEntry, entryInfo, isUrl } from '../library/m3u';
 import type { Track } from '../types';
 
 export interface SetsHooks {
@@ -25,6 +26,7 @@ export class SetsView {
   private segSets: HTMLButtonElement;
   private segHist: HTMLButtonElement;
   private importInput: HTMLInputElement;
+  private m3uInput: HTMLInputElement;
   private selectedUid: string | null = null;
 
   constructor(private hooks: SetsHooks) {
@@ -32,8 +34,10 @@ export class SetsView {
     this.segHist = h('button', { 'aria-pressed': 'false', i18n: 'tab.history', onclick: () => this.setMode('history') });
     this.importInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
     this.importInput.addEventListener('change', () => void this.importJson());
+    this.m3uInput = h('input', { type: 'file', accept: '.m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,application/vnd.apple.mpegurl', hidden: true });
+    this.m3uInput.addEventListener('change', () => void this.importM3u());
     this.body = h('div', { class: 'sets-body' });
-    this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput);
+    this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput, this.m3uInput);
     library.on('sets', () => this.mode === 'sets' && void this.render());
     library.on('history', () => this.mode === 'history' && void this.render());
     library.on('tracks', () => void this.render());
@@ -72,6 +76,7 @@ export class SetsView {
       { class: 'toolbar' },
       h('button', { class: 'btn primary', i18n: 'sets.new', onclick: () => void this.newSet() }),
       h('button', { class: 'btn', i18n: 'sets.importJson', onclick: () => this.importInput.click() }),
+      h('button', { class: 'btn', i18n: 'sets.importM3u', onclick: () => this.m3uInput.click() }),
     );
     this.body.append(head);
     if (!sets.length) {
@@ -218,6 +223,7 @@ export class SetsView {
         h('div', { class: 'tr-time' }, dur ? formatTime(dur) : ''),
         tr ? h('button', { class: 'btn small load-a', onclick: () => this.hooks.loadTrack(0, tr) }, 'A') : null,
         tr ? h('button', { class: 'btn small load-b', onclick: () => this.hooks.loadTrack(1, tr) }, 'B') : null,
+        !tr && !it.spotify && it.url ? h('button', { class: 'btn small', title: t('sets.openLink'), onclick: () => window.open(it.url, '_blank', 'noopener') }, '↗') : null,
         !tr && it.spotify && this.hooks.openSpotify ? h('button', { class: 'btn small', title: t('spotify.open'), onclick: () => this.hooks.openSpotify!(it) }, '↗') : null,
         h(
           'button',
@@ -317,6 +323,36 @@ export class SetsView {
       );
     }
     return box;
+  }
+
+  /** Import playlisty M3U/M3U8 (np. wyeksportowanej z MusicFlow) jako setu. */
+  private async importM3u(): Promise<void> {
+    const f = this.m3uInput.files?.[0];
+    this.m3uInput.value = '';
+    if (!f) return;
+    const pl = parseM3u(await f.text());
+    if (!pl.entries.length) {
+      toast(t('sets.m3uError'), 'error');
+      return;
+    }
+    let matched = 0;
+    const items: SetItem[] = pl.entries.map((e) => {
+      const local = matchEntry(e, library.tracks);
+      if (local) matched++;
+      const info = entryInfo(e);
+      return {
+        uid: uid('i'),
+        trackId: local?.id,
+        title: local?.title ?? info.title,
+        artist: local?.artist ?? info.artist,
+        url: isUrl(e.location) ? e.location : undefined,
+        duration: e.duration,
+        note: '',
+      };
+    });
+    const s = await library.createSet(pl.name ?? f.name.replace(/\.m3u8?$/i, ''), items);
+    this.currentId = s.id;
+    toast(t('spotify.imported', { n: items.length, m: matched }), 'ok');
   }
 
   private async importJson(): Promise<void> {

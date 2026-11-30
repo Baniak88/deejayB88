@@ -6,7 +6,7 @@ import { camelotScore } from '../analysis/camelot';
 
 export function itemDuration(item: SetItem, tracks: Map<string, Track>): number {
   const t = item.trackId ? tracks.get(item.trackId) : undefined;
-  return t?.duration || item.spotify?.duration || 0;
+  return t?.duration || item.spotify?.duration || item.duration || 0;
 }
 
 export function totalDuration(set: DjSet, tracks: Map<string, Track>): number {
@@ -69,6 +69,7 @@ interface Row {
   start: number;
   note: string;
   file?: string;
+  url?: string;
 }
 
 function rows(set: DjSet, tracks: Map<string, Track>): Row[] {
@@ -86,6 +87,7 @@ function rows(set: DjSet, tracks: Map<string, Track>): Row[] {
       start,
       note: it.note,
       file: t?.fileName,
+      url: it.url,
     };
     start += d;
     return r;
@@ -120,7 +122,7 @@ export function exportM3u(set: DjSet, tracks: Map<string, Track>): string {
   const out = ['#EXTM3U', `#PLAYLIST:${set.name}`];
   for (const r of rows(set, tracks)) {
     out.push(`#EXTINF:${Math.round(r.duration) || -1},${r.artist ? `${r.artist} - ` : ''}${r.title}`);
-    out.push(r.file ?? `${r.artist ? `${r.artist} - ` : ''}${r.title}`);
+    out.push(r.file ?? r.url ?? `${r.artist ? `${r.artist} - ` : ''}${r.title}`);
   }
   return out.join('\n') + '\n';
 }

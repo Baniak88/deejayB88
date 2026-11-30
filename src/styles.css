@@ -49,6 +49,7 @@ a { color: var(--deck-a); }
 .app {
   display: grid;
   grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
@@ -64,7 +65,7 @@ a { color: var(--deck-a); }
 .logo { font-weight: 800; letter-spacing: .02em; font-size: 16px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .logo img { width: 26px; height: 26px; }
 .logo b { color: var(--accent); }
-.tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
   flex: 0 0 auto;
@@ -454,3 +455,9 @@ textarea.note { min-height: 32px !important; padding: 4px 10px; font-size: 12px;
 .midi-map { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow: auto; }
 .midi-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 .midi-key { min-width: 90px; text-align: right; }
+@media (max-width: 480px) {
+  .topbar { gap: 4px; padding: 6px 4px; }
+  .topbar-actions { gap: 3px; }
+  .topbar-actions .btn { min-width: 36px; padding: 0 6px; }
+  .rec-btn .rec-time:not(:empty) { font-size: 11px; }
+}

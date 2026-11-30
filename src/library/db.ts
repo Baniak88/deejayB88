@@ -19,6 +19,10 @@ export interface SetItem {
   trackId?: string;
   /** Dane utworu ze Spotify (gdy brak lub zanim dopasowano plik lokalny). */
   spotify?: { id: string; uri: string; title: string; artist: string; duration: number };
+  /** Link do utworu online (np. YouTube Music z playlisty MusicFlow). */
+  url?: string;
+  /** Czas z playlisty (s), gdy brak pliku lokalnego. */
+  duration?: number;
   title: string;
   artist: string;
   note: string;
