@@ -25,8 +25,9 @@ android {
     // Podpis wydania: zmienne środowiskowe ustawiane w GitHub Actions z sekretów
     // (ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
     def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+    def hasKeystore = ksPath?.trim() && file(ksPath).exists()
     signingConfigs {
-        if (ksPath != null && file(ksPath).exists()) {
+        if (hasKeystore) {
             release {
                 storeFile file(ksPath)
                 storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
@@ -37,7 +38,7 @@ android {
     }
     buildTypes {
         release {
-            if (ksPath != null && file(ksPath).exists()) {
+            if (hasKeystore) {
                 signingConfig signingConfigs.release
             }
             minifyEnabled false
