@@ -162,6 +162,7 @@ export const en = {
   'spotify.open': 'Open in Spotify',
   'spotify.premiumRequired': 'Previewing in the app requires Spotify Premium.',
   'spotify.matched': 'local file found',
+  'spotify.matchedCount': '{m} with a local file',
   'spotify.noLocal': 'no local file',
   'spotify.imported': 'Imported {n} tracks, {m} matched with local files',
   'spotify.exported': 'Created playlist “{name}” with {n} tracks',

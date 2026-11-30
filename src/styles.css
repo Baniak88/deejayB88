@@ -411,3 +411,11 @@ textarea.note { min-height: 32px !important; padding: 4px 10px; font-size: 12px;
 .h-deck { font-weight: 900; font-size: 12px; }
 .h-deck.deck-a { color: var(--deck-a); }
 .h-deck.deck-b { color: var(--deck-b); }
+
+/* ---------- Spotify ---------- */
+.btn.sp-login { background: #1ed760; border-color: #1ed760; color: #08120b; min-height: 52px; padding: 0 24px; font-size: 16px; border-radius: 26px; }
+.sp-info { max-width: 640px; margin: 12px auto; text-align: center; line-height: 1.5; }
+.pl-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.pl-row { display: flex; align-items: center; gap: 10px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px 6px 6px; min-height: 56px; color: var(--text); cursor: pointer; font-size: 18px; }
+.pl-row .tr-main { font-size: 14px; }
+.pl-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--panel-2); display: flex; align-items: center; justify-content: center; color: #1ed760; flex: 0 0 auto; }

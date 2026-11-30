@@ -12,6 +12,10 @@ import { SetsView } from './ui/setsView';
 import { MissingFileError, requestPersistence } from './library/storage';
 import { confirmDialog } from './ui/modal';
 import type { DeckTrack, Track } from './types';
+import { spotify } from './spotify/service';
+import { SpotifyView } from './ui/spotifyView';
+import { webRedirectUri, NATIVE_REDIRECT, clientId } from './spotify/auth';
+import { getSettings, updateSettings } from './ui/settingsStore';
 
 initI18n();
 
@@ -89,9 +93,58 @@ async function boot(): Promise<void> {
   shell.views.library.append(libView.el);
   engine.on('master', () => libView.refresh());
 
-  const setsView = new SetsView({ loadTrack: (d, tr) => void loadTrack(d, tr) });
+  const setsView = new SetsView({
+    loadTrack: (d, tr) => void loadTrack(d, tr),
+    spotifyAvailable: () => spotify.loggedIn,
+    exportToSpotify: async (set) => {
+      try {
+        const r = await spotify.exportSet(set);
+        if (!r.count) toast(t('spotify.nothingToExport'), 'error');
+        else toast(t('spotify.exported', { name: r.name, n: r.count }), 'ok');
+      } catch (e) {
+        toast(t('spotify.error', { msg: String(e instanceof Error ? e.message : e) }), 'error');
+      }
+    },
+    openSpotify: (it) => it.spotify && spotify.openInSpotify(it.spotify.id),
+  });
   shell.views.sets.append(setsView.el);
-  shell.views.spotify.append(h('div', { class: 'empty-state', i18n: 'spotify.notConfigured' }));
+
+  const spView = new SpotifyView({
+    loadTrack: (d, tr) => void loadTrack(d, tr),
+    openSet: (id) => {
+      setsView.open(id);
+      shell.setTab('sets');
+    },
+  });
+  shell.views.spotify.append(spView.el);
+  void spotify.init((e) => toast(`${t('spotify.loginError')}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000));
+
+  addSettingsSection({
+    render: () => {
+      const input = h('input', {
+        class: 'input',
+        type: 'text',
+        value: getSettings().spotifyClientId,
+        placeholder: import.meta.env.VITE_SPOTIFY_CLIENT_ID || 'Client ID',
+        autocomplete: 'off',
+        spellcheck: false,
+        onchange: (e: Event) => {
+          updateSettings({ spotifyClientId: (e.target as HTMLInputElement).value.trim() });
+          void spView.render();
+        },
+      });
+      return h(
+        'div',
+        { class: 'stack' },
+        h('h3', null, 'Spotify'),
+        h('div', { class: 'field' }, h('label', null, t('settings.spotifyClientId')), input),
+        h('div', { class: 'muted small' }, t('settings.spotifyRedirect')),
+        h('div', { class: 'code' }, webRedirectUri()),
+        h('div', { class: 'code' }, NATIVE_REDIRECT),
+        clientId() ? null : h('div', { class: 'muted small' }, t('spotify.notConfigured')),
+      );
+    },
+  });
 
   addSettingsSection({
     render: () => {

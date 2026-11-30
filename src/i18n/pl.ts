@@ -163,6 +163,7 @@ export const pl: Record<I18nKey, string> = {
   'spotify.open': 'Otwórz w Spotify',
   'spotify.premiumRequired': 'Odsłuch w aplikacji wymaga konta Spotify Premium.',
   'spotify.matched': 'jest plik lokalny',
+  'spotify.matchedCount': 'z plikiem lokalnym: {m}',
   'spotify.noLocal': 'brak pliku lokalnego',
   'spotify.imported': 'Zaimportowano {n} utworów, {m} dopasowano do plików lokalnych',
   'spotify.exported': 'Utworzono playlistę „{name}” ({n} utworów)',
