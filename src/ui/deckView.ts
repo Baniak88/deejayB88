@@ -38,7 +38,7 @@ export class DeckView {
   private hcBtns: HTMLButtonElement[] = [];
   private loopBtns: HTMLButtonElement[] = [];
   private loopExitBtn: HTMLButtonElement;
-  private tempo: Fader;
+  readonly tempo: Fader;
   private statusEl: HTMLElement;
   readonly letter: string;
 

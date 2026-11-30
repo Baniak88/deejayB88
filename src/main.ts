@@ -16,11 +16,16 @@ import { spotify } from './spotify/service';
 import { SpotifyView } from './ui/spotifyView';
 import { webRedirectUri, NATIVE_REDIRECT, clientId } from './spotify/auth';
 import { getSettings, updateSettings } from './ui/settingsStore';
+import { FxPanel } from './ui/fxView';
+import { MidiController } from './midi/midi';
+import { createActionDispatcher } from './ui/actions';
+import { midiSection } from './ui/midiSettings';
+import { recordButton, fullscreenButton, keepScreenOn } from './ui/topbarExtras';
+import { cueOutputSupported } from './audio/engine';
 
 initI18n();
 
 const shell = new AppShell(document.getElementById('app')!);
-shell.actions.append(h('button', { class: 'btn icon ghost', i18nTitle: 'settings.title', onclick: () => openSettings() }, '⚙'));
 
 const fileInput = h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', hidden: true });
 document.body.append(fileInput);
@@ -54,6 +59,91 @@ async function boot(): Promise<void> {
   });
   shell.views.decks.append(decks.el);
   const player = new Player(engine, decks);
+
+  // Efekty: panel przełączany przyciskiem FX (zastępuje obszar waveformów)
+  const fx = new FxPanel(engine);
+  decks.fxHost.append(fx.el);
+  const fxBtn = h(
+    'button',
+    {
+      class: 'btn small fx-toggle',
+      i18nTitle: 'app.fxToggle',
+      onclick: () => {
+        const on = !decks.el.classList.contains('show-fx');
+        decks.el.classList.toggle('show-fx', on);
+        fxBtn.classList.toggle('on', on);
+        if (on && !shell.isWide) shell.setTab('decks');
+      },
+    },
+    'FX',
+  );
+  shell.actions.append(
+    fxBtn,
+    recordButton(engine),
+    ...[fullscreenButton()].filter((x): x is HTMLElement => !!x),
+    h('button', { class: 'btn icon ghost', i18nTitle: 'settings.title', onclick: () => openSettings() }, '⚙'),
+  );
+  keepScreenOn(engine);
+
+  // MIDI
+  const midi = new MidiController(createActionDispatcher(engine, decks, fx));
+  void midi.autoConnect();
+  addSettingsSection({ render: () => midiSection(midi) });
+
+  // Wyjście słuchawkowe (CUE) – tylko gdy przeglądarka obsługuje setSinkId
+  addSettingsSection({
+    render: () => {
+      const box = h('div', { class: 'stack' }, h('h3', null, t('settings.audio')));
+      if (!cueOutputSupported) {
+        box.append(h('p', { class: 'muted small' }, t('settings.cueUnsupported')));
+        return box;
+      }
+      const sel = h('select', {
+        class: 'input',
+        onchange: async (e: Event) => {
+          const id = (e.target as HTMLSelectElement).value;
+          updateSettings({ cueSinkId: id });
+          try {
+            await engine.setCueSink(id);
+          } catch (err) {
+            toast(String(err), 'error');
+          }
+        },
+      });
+      const fill = async () => {
+        const devs = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+        sel.replaceChildren(
+          h('option', { value: '' }, `— ${t('common.off')} —`),
+          ...devs.filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default').map((d, i) => h('option', { value: d.deviceId }, d.label || `Output ${i + 1}`)),
+        );
+        sel.value = getSettings().cueSinkId;
+      };
+      void fill();
+      // Bez zgody na urządzenia audio przeglądarka nie podaje listy wyjść – prośba o dostęp ją odblokowuje.
+      const detect = h(
+        'button',
+        {
+          class: 'btn small',
+          onclick: async () => {
+            try {
+              const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+              s.getTracks().forEach((tr) => tr.stop());
+            } catch {
+              /* odmowa */
+            }
+            await fill();
+          },
+        },
+        '⟳',
+      );
+      box.append(h('div', { class: 'field' }, h('label', null, t('settings.headphoneOutput')), h('div', { class: 'row' }, h('div', { class: 'grow' }, sel), detect)));
+      return box;
+    },
+  });
+  if (cueOutputSupported && getSettings().cueSinkId) {
+    const sink = getSettings().cueSinkId;
+    document.addEventListener('pointerdown', () => void engine.setCueSink(sink).catch(() => undefined), { once: true });
+  }
 
   // Szybkie ładowanie pliku bezpośrednio na deck (plik trafia też do biblioteki)
   fileInput.addEventListener('change', async () => {
@@ -190,7 +280,7 @@ async function boot(): Promise<void> {
   });
 
   void requestPersistence();
-  (window as unknown as { djb88: unknown }).djb88 = { engine, shell, player, library, formatTime };
+  (window as unknown as { djb88: unknown }).djb88 = { engine, shell, player, library, fx, midi, formatTime };
 }
 
 boot().catch((e) => {

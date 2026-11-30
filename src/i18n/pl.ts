@@ -209,6 +209,12 @@ export const pl: Record<I18nKey, string> = {
   'midi.clear': 'Wyczyść',
   'midi.resetDefault': 'Przywróć domyślne mapowanie',
   'midi.action': 'Akcja',
+  'midi.tempo': 'Tempo',
+  'midi.jog': 'Jog',
+  'midi.connected': 'Połączono',
+  'app.fullscreen': 'Pełny ekran',
+  'app.fxToggle': 'Pokaż efekty',
+  'app.wakeLock': 'Nie wygaszaj ekranu podczas grania',
   'midi.mapping': 'Mapowanie',
 
   'rec.start': 'Nagrywaj miks',

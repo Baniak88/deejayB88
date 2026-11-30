@@ -208,6 +208,12 @@ export const en = {
   'midi.clear': 'Clear',
   'midi.resetDefault': 'Restore default mapping',
   'midi.action': 'Action',
+  'midi.tempo': 'Tempo',
+  'midi.jog': 'Jog wheel',
+  'midi.connected': 'Connected',
+  'app.fullscreen': 'Full screen',
+  'app.fxToggle': 'Show effects',
+  'app.wakeLock': 'Keep the screen on while playing',
   'midi.mapping': 'Mapping',
 
   'rec.start': 'Record mix',

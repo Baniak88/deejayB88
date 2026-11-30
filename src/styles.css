@@ -80,7 +80,8 @@ a { color: var(--deck-a); }
 main.views { position: relative; overflow: hidden; min-height: 0; }
 .view { position: absolute; inset: 0; overflow: auto; padding: 8px 8px calc(8px + var(--safe-bottom)); display: none; }
 .view.active { display: block; }
-.app.wide main.views { display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); }
+.app.wide main.views { display: grid; grid-template-rows: auto minmax(180px, 1fr); }
+.app.wide .view-decks { overflow: visible; }
 .app.wide .view { position: relative; inset: auto; }
 .app.wide .view-decks { display: block; border-bottom: 2px solid var(--line); }
 .app.wide .tab[data-tab='decks'] { display: none; }
@@ -150,6 +151,7 @@ textarea.input { min-height: 60px; resize: vertical; }
 
 /* =================== Ekran decków =================== */
 .view-decks { padding: 4px 6px calc(4px + var(--safe-bottom)); }
+.decks-screen > *, .waves > * { flex-shrink: 0; }
 .decks-screen { display: flex; flex-direction: column; gap: 6px; min-height: 100%; --knob: clamp(30px, 6.2vh, 46px); }
 .waves { display: flex; flex-direction: column; gap: 2px; }
 .decks-row {
@@ -419,3 +421,36 @@ textarea.note { min-height: 32px !important; padding: 4px 10px; font-size: 12px;
 .pl-row { display: flex; align-items: center; gap: 10px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px 6px 6px; min-height: 56px; color: var(--text); cursor: pointer; font-size: 18px; }
 .pl-row .tr-main { font-size: 14px; }
 .pl-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--panel-2); display: flex; align-items: center; justify-content: center; color: #1ed760; flex: 0 0 auto; }
+
+/* ---------- Beat FX ---------- */
+.fx-host { display: none; }
+.decks-screen.show-fx .fx-host { display: block; order: -1; }
+.decks-screen.show-fx .waves { display: none; }
+.fx-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+@media (orientation: portrait) { .fx-panel { grid-template-columns: 1fr; } }
+.fx-deck { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 6px; min-width: 0; }
+.fx-a { --deck: var(--deck-a); border-left: 3px solid var(--deck-a); }
+.fx-b { --deck: var(--deck-b); border-left: 3px solid var(--deck-b); }
+.fx-letter { font-weight: 900; color: var(--deck); }
+.fx-on.on { color: #ff5a8a; }
+.fx-types { flex: 1; min-width: 0; overflow-x: auto; }
+.fx-types button { padding: 0 8px; font-size: 12px; min-height: 34px; }
+.fx-beat-sel { display: flex; align-items: center; gap: 2px; }
+.fx-beat-sel .btn { min-width: 28px; width: 28px; padding: 0; }
+.fx-beats { min-width: 30px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.btn.fx-toggle.on { color: #ff5a8a; }
+
+/* ---------- Nagrywanie ---------- */
+.rec-btn { gap: 6px; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ff3b3b; opacity: .7; }
+.rec-btn.on { border-color: #ff3b3b; color: #ff8080; }
+.rec-btn.on .rec-dot { animation: recBlink 1s steps(2) infinite; opacity: 1; }
+@keyframes recBlink { 50% { opacity: .2; } }
+.rec-time { font-variant-numeric: tabular-nums; font-size: 12px; }
+.rec-time:empty { display: none; }
+.rec-preview { width: 100%; }
+
+/* ---------- MIDI ---------- */
+.midi-map { display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow: auto; }
+.midi-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.midi-key { min-width: 90px; text-align: right; }
