@@ -94,6 +94,7 @@ export function toast(msg: string, kind: 'info' | 'error' | 'ok' = 'info', ms = 
   }
   const el = h('div', { class: `toast toast-${kind}` }, msg);
   toastHost.append(el);
+  while (toastHost.children.length > 3) toastHost.firstElementChild!.remove();
   setTimeout(() => el.classList.add('out'), ms);
   setTimeout(() => el.remove(), ms + 400);
 }

@@ -1,49 +1,47 @@
 import './styles.css';
 import { initI18n, t } from './i18n';
 import { AppShell } from './ui/app';
-import { h, toast } from './ui/dom';
-import { openSettings } from './ui/settingsView';
+import { h, toast, formatTime } from './ui/dom';
+import { openSettings, addSettingsSection } from './ui/settingsView';
 import { AudioEngine } from './audio/engine';
 import { DecksScreen } from './ui/decksScreen';
 import { Player } from './player';
+import { library } from './library/library';
+import { LibraryView } from './ui/libraryView';
+import { SetsView } from './ui/setsView';
+import { MissingFileError, requestPersistence } from './library/storage';
+import { confirmDialog } from './ui/modal';
+import type { DeckTrack, Track } from './types';
 
 initI18n();
 
 const shell = new AppShell(document.getElementById('app')!);
 shell.actions.append(h('button', { class: 'btn icon ghost', i18nTitle: 'settings.title', onclick: () => openSettings() }, '⚙'));
 
-for (const id of ['library', 'sets', 'spotify'] as const) {
-  shell.views[id].append(h('div', { class: 'empty-state', i18n: `tab.${id}` }));
-}
-
 const fileInput = h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', hidden: true });
 document.body.append(fileInput);
 
+function toDeckTrack(tr: Track): DeckTrack {
+  return {
+    id: tr.id,
+    title: tr.title,
+    artist: tr.artist,
+    bpm: tr.bpm,
+    firstBeat: tr.firstBeat,
+    key: tr.key,
+    camelot: tr.camelot,
+    hotCues: [...(tr.hotCues ?? [null, null, null, null])],
+    cuePoint: tr.cuePoint,
+  };
+}
+
 async function boot(): Promise<void> {
-  const engine = await AudioEngine.create();
+  const [engine] = await Promise.all([AudioEngine.create(), library.init()]);
   const unlock = () => void engine.resume();
   document.addEventListener('pointerdown', unlock, { capture: true });
   document.addEventListener('keydown', unlock, { capture: true });
 
   let targetDeck = 0;
-  // eslint-disable-next-line prefer-const
-  let player: Player;
-  fileInput.addEventListener('change', async () => {
-    const f = fileInput.files?.[0];
-    fileInput.value = '';
-    if (!f) return;
-    try {
-      await player.loadToDeck(targetDeck, await f.arrayBuffer(), {
-        id: `file:${f.name}:${f.size}`,
-        title: f.name.replace(/\.[^.]+$/, ''),
-        artist: '',
-        hotCues: [null, null, null, null],
-      });
-    } catch {
-      toast(t('deck.decodeError'), 'error');
-    }
-  });
-
   const decks = new DecksScreen(engine, {
     openFile: (i) => {
       targetDeck = i;
@@ -51,8 +49,95 @@ async function boot(): Promise<void> {
     },
   });
   shell.views.decks.append(decks.el);
-  player = new Player(engine, decks);
-  (window as unknown as { djb88: unknown }).djb88 = { engine, shell, player };
+  const player = new Player(engine, decks);
+
+  // Szybkie ładowanie pliku bezpośrednio na deck (plik trafia też do biblioteki)
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!f) return;
+    const [tr] = await library.importFiles([f]);
+    const track = tr ?? library.tracks.find((x) => x.fileName === f.name && x.fileSize === f.size);
+    if (track) await loadTrack(targetDeck, track);
+  });
+
+  async function loadTrack(deck: number, tr: Track): Promise<void> {
+    const d = engine.decks[deck];
+    if (d.playing && !(await confirmDialog(`${deck ? t('deck.b') : t('deck.a')}: ${d.track?.title ?? ''} ▶ → ${tr.title}?`))) return;
+    try {
+      const blob = await library.getFile(tr);
+      if (!shell.isWide) shell.setTab('decks');
+      await player.loadToDeck(deck, await blob.arrayBuffer(), toDeckTrack(tr));
+    } catch (e) {
+      console.error(e);
+      toast(e instanceof MissingFileError ? t('deck.fileMissing') : t('deck.decodeError'), 'error');
+    }
+  }
+
+  // Zapisy: cue, analiza, historia
+  engine.decks.forEach((d, i) => {
+    d.on('cues', (tr) => void library.update(tr.id, { hotCues: [...tr.hotCues], cuePoint: tr.cuePoint }));
+    d.on('played', (tr) => void library.logPlay(tr.id, i, tr));
+  });
+  player.on('analysed', ({ trackId, result }) => void library.applyAnalysis(trackId, result));
+
+  const reference = () => {
+    const m = engine.master !== null ? engine.decks[engine.master] : engine.decks.find((d) => d.playing);
+    return m?.track ? { bpm: m.effectiveBpm, camelot: m.track.camelot } : null;
+  };
+  const libView = new LibraryView({ loadTrack: (d, tr) => void loadTrack(d, tr), reference });
+  shell.views.library.append(libView.el);
+  engine.on('master', () => libView.refresh());
+
+  const setsView = new SetsView({ loadTrack: (d, tr) => void loadTrack(d, tr) });
+  shell.views.sets.append(setsView.el);
+  shell.views.spotify.append(h('div', { class: 'empty-state', i18n: 'spotify.notConfigured' }));
+
+  addSettingsSection({
+    render: () => {
+      const info = h('p', { class: 'muted small' }, '…');
+      void navigator.storage?.estimate?.().then((e) => {
+        const mb = (n = 0) => `${(n / 1048576).toFixed(0)} MB`;
+        info.textContent = t('settings.storageUsed', { used: mb(e.usage), quota: mb(e.quota) });
+      });
+      const persistBtn = h(
+        'button',
+        {
+          class: 'btn small',
+          onclick: async () => {
+            const ok = await requestPersistence();
+            persistBtn.textContent = ok ? `✓ ${t('settings.persisted')}` : t('settings.persist');
+          },
+        },
+        t('settings.persist'),
+      );
+      void navigator.storage?.persisted?.().then((p) => p && (persistBtn.textContent = `✓ ${t('settings.persisted')}`));
+      return h(
+        'div',
+        { class: 'stack' },
+        h('h3', null, t('settings.storage')),
+        info,
+        h(
+          'div',
+          { class: 'row' },
+          persistBtn,
+          h(
+            'button',
+            {
+              class: 'btn small danger',
+              onclick: async () => {
+                if (await confirmDialog(t('settings.resetConfirm'))) await library.resetAll();
+              },
+            },
+            t('settings.resetAll'),
+          ),
+        ),
+      );
+    },
+  });
+
+  void requestPersistence();
+  (window as unknown as { djb88: unknown }).djb88 = { engine, shell, player, library, formatTime };
 }
 
 boot().catch((e) => {

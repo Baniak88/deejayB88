@@ -187,7 +187,7 @@ export function detectBpm(mono: Float32Array, sampleRate: number, minBpm = 70, m
   const rounded = Math.round(r.bpm);
   if (Math.abs(rounded - r.bpm) < 0.08) {
     const rr = combScore(env, (60 * fps) / rounded);
-    if (rr.score >= r.score * 0.985) r = { bpm: rounded, score: rr.score, phase: rr.phase };
+    if (rr.score >= r.score * 0.97) r = { bpm: rounded, score: rr.score, phase: rr.phase };
   }
 
   // 5) Faza siatki: stopa (pasmo basu) ma pierwszeństwo przed hi-hatami na offbeatach
