@@ -221,6 +221,12 @@ export class DeckView {
     onFrame(() => this.frame());
   }
 
+  private analysing = false;
+  setAnalysing(on: boolean): void {
+    this.analysing = on;
+    this.renderState();
+  }
+
   private renderTrack(): void {
     const tr = this.deck.track;
     setText(this.title, tr ? tr.title : t('deck.empty'));
@@ -244,7 +250,7 @@ export class DeckView {
     this.loopBtns.forEach((b, k) => b.classList.toggle('on', !!lp?.active && lp.beats === LOOP_SIZES[k]));
     this.loopExitBtn.classList.toggle('on', !!lp?.active);
     this.loopExitBtn.disabled = !lp;
-    setText(this.statusEl, d.loading ? t('deck.loading') : '');
+    setText(this.statusEl, d.loading ? t('deck.loading') : this.analysing ? t('deck.analysing') : '');
     const pct = d.tempoPct;
     setText(this.tempoEl, `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`);
     this.renderTrack();

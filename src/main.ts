@@ -5,6 +5,7 @@ import { h, toast } from './ui/dom';
 import { openSettings } from './ui/settingsView';
 import { AudioEngine } from './audio/engine';
 import { DecksScreen } from './ui/decksScreen';
+import { Player } from './player';
 
 initI18n();
 
@@ -25,12 +26,14 @@ async function boot(): Promise<void> {
   document.addEventListener('keydown', unlock, { capture: true });
 
   let targetDeck = 0;
+  // eslint-disable-next-line prefer-const
+  let player: Player;
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files?.[0];
     fileInput.value = '';
     if (!f) return;
     try {
-      await engine.decks[targetDeck].load(await f.arrayBuffer(), {
+      await player.loadToDeck(targetDeck, await f.arrayBuffer(), {
         id: `file:${f.name}:${f.size}`,
         title: f.name.replace(/\.[^.]+$/, ''),
         artist: '',
@@ -48,7 +51,8 @@ async function boot(): Promise<void> {
     },
   });
   shell.views.decks.append(decks.el);
-  (window as unknown as { djb88: unknown }).djb88 = { engine, shell };
+  player = new Player(engine, decks);
+  (window as unknown as { djb88: unknown }).djb88 = { engine, shell, player };
 }
 
 boot().catch((e) => {
