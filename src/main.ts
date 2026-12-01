@@ -56,6 +56,7 @@ async function boot(): Promise<void> {
       targetDeck = i;
       fileInput.click();
     },
+    openLibrary: () => shell.setTab('library'),
   });
   shell.views.decks.append(decks.el);
   const player = new Player(engine, decks);

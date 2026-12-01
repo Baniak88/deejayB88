@@ -5,6 +5,7 @@ import { saveBlob } from '../library/storage';
 import { openModal } from './modal';
 import { onFrame, setText } from './raf';
 import type { AudioEngine } from '../audio/engine';
+import { Capacitor } from '@capacitor/core';
 
 /** Przycisk nagrywania miksu z licznikiem czasu i zapisem (WebM/Opus lub WAV). */
 export function recordButton(engine: AudioEngine): HTMLElement {
@@ -76,7 +77,8 @@ export function recordButton(engine: AudioEngine): HTMLElement {
 
 /** Pełny ekran (przydatny na telefonie w poziomie). */
 export function fullscreenButton(): HTMLElement | null {
-  if (!document.documentElement.requestFullscreen) return null;
+  // W aplikacji Android pełny ekran (tryb immersyjny) jest włączony natywnie.
+  if (!document.documentElement.requestFullscreen || Capacitor.isNativePlatform()) return null;
   return h(
     'button',
     {

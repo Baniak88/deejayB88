@@ -1,5 +1,5 @@
-import { h } from './dom';
-import { t } from '../i18n';
+import { h, toast } from './dom';
+import { t, type I18nKey } from '../i18n';
 import { Knob, Fader, LevelMeter } from './controls';
 import { onFrame } from './raf';
 import { cueOutputSupported, type AudioEngine } from '../audio/engine';
@@ -68,24 +68,26 @@ export class MixerView {
       onChange: (v) => engine.setCrossfader(v),
     });
     controls.crossfader = xf;
-    const curveSel = h(
-      'select',
-      {
-        class: 'input curve-select',
-        i18nTitle: 'mixer.curve',
-        onchange: (e: Event) => {
-          const c = (e.target as HTMLSelectElement).value as XfCurve;
-          engine.setCrossfaderCurve(c);
-          updateSettings({ crossfaderCurve: c });
-        },
-      },
-      h('option', { value: 'smooth', i18n: 'mixer.curveSmooth' }),
-      h('option', { value: 'linear', i18n: 'mixer.curveLinear' }),
-      h('option', { value: 'sharp', i18n: 'mixer.curveSharp' }),
-    );
+    // Krzywa crossfadera – jeden przycisk przełączający (oszczędza miejsce na telefonie)
+    const CURVES: XfCurve[] = ['smooth', 'linear', 'sharp'];
+    const glyph: Record<XfCurve, string> = { smooth: '◠', linear: '╱', sharp: '⊓' };
+    const names: Record<XfCurve, I18nKey> = { smooth: 'mixer.curveSmooth', linear: 'mixer.curveLinear', sharp: 'mixer.curveSharp' };
+    const curveSel = h('button', { class: 'btn curve-btn' });
+    const showCurve = (c: XfCurve) => {
+      curveSel.textContent = glyph[c];
+      curveSel.title = `${t('mixer.curve')}: ${t(names[c])}`;
+      curveSel.setAttribute('aria-label', curveSel.title);
+    };
+    curveSel.addEventListener('click', () => {
+      const c = CURVES[(CURVES.indexOf(engine.crossfaderCurve) + 1) % CURVES.length];
+      engine.setCrossfaderCurve(c);
+      updateSettings({ crossfaderCurve: c });
+      showCurve(c);
+      toast(`${t('mixer.curve')}: ${t(names[c])}`);
+    });
     const curve = getSettings().crossfaderCurve;
-    curveSel.value = curve;
     engine.setCrossfaderCurve(curve);
+    showCurve(curve);
 
     this.el = h(
       'section',
@@ -124,19 +126,23 @@ export class MixerView {
     const rows: HTMLElement[] = [];
     const names = [t('mixer.low'), t('mixer.mid'), t('mixer.high')];
     for (const band of [2, 1, 0]) {
-      const k = new Knob({ label: names[band], bipolar: true, value: 0.5, def: 0.5, onChange: (v) => ch.setEq(band, v), className: 'eq' });
+      // Etykieta pod pokrętłem jest jednocześnie przyciskiem KILL (dotknięcie wycina pasmo)
+      const k = new Knob({ bipolar: true, value: 0.5, def: 0.5, label: '', onChange: (v) => ch.setEq(band, v), className: 'eq' });
       bands[band] = k;
       const kill = h(
         'button',
         {
           class: 'btn kill',
           title: `${t('mixer.kill')} ${names[band]}`,
+          'aria-pressed': 'false',
           onclick: () => {
-            ch.setKill(band, !ch.isKilled(band));
-            kill.classList.toggle('on', ch.isKilled(band));
+            const on = !ch.isKilled(band);
+            ch.setKill(band, on);
+            kill.classList.toggle('on', on);
+            kill.setAttribute('aria-pressed', String(on));
           },
         },
-        'K',
+        names[band],
       );
       kills[band] = kill;
       rows.push(h('div', { class: 'eq-row' }, k.el, kill));
@@ -170,8 +176,8 @@ export class MixerView {
     return h(
       'div',
       { class: `strip strip-${letter}` },
-      h('div', { class: 'strip-knobs' }, trim.el, ...rows, filter.el),
-      h('div', { class: 'strip-fader' }, cueBtn, h('div', { class: 'fader-meter' }, fader.el, meter.el)),
+      h('div', { class: 'strip-knobs' }, h('div', { class: 'trim-row' }, trim.el), ...rows),
+      h('div', { class: 'strip-fader' }, filter.el, h('div', { class: 'fader-meter' }, fader.el, meter.el), cueBtn),
     );
   }
 }

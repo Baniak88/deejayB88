@@ -1,33 +1,47 @@
-import { h } from './dom';
+import { h, formatTime } from './dom';
 import { t } from '../i18n';
 import { holdButton, longPressButton, Fader } from './controls';
 import { onFrame, setText } from './raf';
 import type { Deck } from '../audio/deck';
 import type { AudioEngine } from '../audio/engine';
 import { HOT_CUES } from '../audio/deck';
-import { formatTime } from './dom';
 import { getSettings, updateSettings } from './settingsStore';
+import { chooseFrom } from './modal';
+import { camelotColour } from './trackBits';
 
-const LOOP_SIZES = [1, 2, 4, 8, 16];
 const HC_LABELS = ['A', 'B', 'C', 'D'];
+const LOOP_MIN = 0.25;
+const LOOP_MAX = 32;
 
 export interface DeckViewHooks {
-  /** Otwiera wybór pliku i ładuje go do decku. */
+  /** Otwiera wybór pliku z urządzenia i ładuje go do decku. */
   openFile(deck: number): void;
+  /** Przechodzi do biblioteki, aby wybrać utwór dla decku. */
+  openLibrary(deck: number): void;
+  /** Pokazuje pokrętło TRIM (ukryte w mikserze na małych ekranach). */
+  openTrim(deck: number): void;
 }
 
-/** Widok pojedynczego decku (transport, hot cue, pętle, tempo). */
+function loopLabel(beats: number): string {
+  if (beats === 0.25) return '1/4';
+  if (beats === 0.5) return '1/2';
+  return String(beats);
+}
+
+/** Widok pojedynczego decku (nagłówek, hot cue, pętla, transport, tempo). */
 export class DeckView {
   readonly el: HTMLElement;
-  /** Kontener na waveform przeglądowy (etap analizy). */
+  /** Kontener na waveform przeglądowy. */
   readonly overviewHost: HTMLElement;
+  readonly tempo: Fader;
+  readonly letter: string;
   private title: HTMLElement;
   private artist: HTMLElement;
+  private loadCta: HTMLButtonElement;
   private bpmEl: HTMLElement;
-  private tempoEl: HTMLElement;
+  private tempoEl: HTMLButtonElement;
   private keyEl: HTMLElement;
   private timeEl: HTMLElement;
-  private elapsedEl: HTMLElement;
   private playBtn: HTMLButtonElement;
   private cueBtn: HTMLButtonElement;
   private syncBtn: HTMLButtonElement;
@@ -36,11 +50,11 @@ export class DeckView {
   private quantBtn: HTMLButtonElement;
   private rangeBtn: HTMLButtonElement;
   private hcBtns: HTMLButtonElement[] = [];
-  private loopBtns: HTMLButtonElement[] = [];
-  private loopExitBtn: HTMLButtonElement;
-  readonly tempo: Fader;
+  private loopBtn: HTMLButtonElement;
+  private reloopBtn: HTMLButtonElement;
   private statusEl: HTMLElement;
-  readonly letter: string;
+  private loopSize = 4;
+  private analysing = false;
 
   constructor(
     private deck: Deck,
@@ -52,30 +66,56 @@ export class DeckView {
     deck.range = getSettings().tempoRange;
     deck.quantize = getSettings().quantize;
 
+    // ---------- Nagłówek ----------
     this.title = h('div', { class: 'deck-title' });
     this.artist = h('div', { class: 'deck-artist' });
-    this.statusEl = h('div', { class: 'deck-status' });
+    this.statusEl = h('span', { class: 'deck-status' });
+    this.loadCta = h('button', { class: 'btn deck-load', onclick: () => hooks.openLibrary(i) }, `＋ ${t('deck.empty')}`);
     this.bpmEl = h('div', { class: 'deck-bpm-val' }, '—');
-    this.tempoEl = h('div', { class: 'deck-tempo-val' }, '0.00%');
-    this.keyEl = h('div', { class: 'deck-key' }, '');
+    this.tempoEl = h(
+      'button',
+      {
+        class: 'deck-tempo-val',
+        i18nTitle: 'deck.tempoReset',
+        onclick: () => {
+          if (deck.sync) engine.setSync(i, false);
+          deck.setTempo(0);
+        },
+      },
+      '0.00%',
+    );
+    this.keyEl = h('span', { class: 'deck-key' });
     this.timeEl = h('div', { class: 'deck-remain' }, '-0:00.0');
-    this.elapsedEl = h('div', { class: 'deck-elapsed' }, '0:00.0');
     this.overviewHost = h('div', { class: 'deck-overview' });
 
-    // Transport
+    const menu = async () => {
+      type A = 'lib' | 'file' | 'trim' | 'eject';
+      const a = await chooseFrom<A>(`${t(i ? 'deck.b' : 'deck.a')}`, [
+        { label: `♫ ${t('tab.library')}`, value: 'lib' },
+        { label: `＋ ${t('library.importFiles')}`, value: 'file' },
+        { label: `◐ ${t('mixer.trim')}`, value: 'trim' },
+        { label: `⏏ ${t('deck.eject')}`, value: 'eject' },
+      ]);
+      if (a === 'lib') hooks.openLibrary(i);
+      else if (a === 'file') hooks.openFile(i);
+      else if (a === 'trim') hooks.openTrim(i);
+      else if (a === 'eject') deck.eject();
+    };
+
+    // ---------- Transport ----------
     this.cueBtn = holdButton({ class: 'btn transport cue', 'aria-label': t('deck.cue') }, 'CUE', () => deck.cueDown(), () => deck.cueUp());
-    this.playBtn = h('button', { class: 'btn transport play', i18nTitle: 'deck.play', onclick: () => deck.togglePlay() }, '▶︎❚❚');
-    this.syncBtn = h('button', { class: 'btn small sync', onclick: () => engine.setSync(i, !deck.sync) }, 'SYNC');
-    this.masterBtn = h(
+    this.playBtn = h(
       'button',
-      { class: 'btn small master', onclick: () => engine.setMaster(engine.master === i ? null : i) },
-      'MASTER',
+      { class: 'btn transport play', i18nTitle: 'deck.play', onclick: () => deck.togglePlay() },
+      h('span', { class: 'play-icon', 'aria-hidden': 'true' }),
     );
-    this.keylockBtn = h('button', { class: 'btn small keylock', i18nTitle: 'deck.keylock', onclick: () => deck.setKeylock(!deck.keylock) }, '♪ KEY');
+    this.syncBtn = h('button', { class: 'btn tgl sync', onclick: () => engine.setSync(i, !deck.sync) }, 'SYNC');
+    this.masterBtn = h('button', { class: 'btn tgl master', onclick: () => engine.setMaster(engine.master === i ? null : i) }, 'MASTER');
+    this.keylockBtn = h('button', { class: 'btn tgl keylock', i18nTitle: 'deck.keylock', onclick: () => deck.setKeylock(!deck.keylock) }, 'KEY');
     this.quantBtn = h(
       'button',
       {
-        class: 'btn small quant',
+        class: 'btn tgl quant',
         i18nTitle: 'deck.quantize',
         onclick: () => {
           deck.setQuantize(!deck.quantize);
@@ -85,42 +125,42 @@ export class DeckView {
       'Q',
     );
 
-    // Hot cue
+    // ---------- Hot cue ----------
     const hc = h('div', { class: 'hotcues', i18nTitle: 'deck.hotcueHint' });
     for (let k = 0; k < HOT_CUES; k++) {
-      const b = longPressButton(
-        { class: `btn hc hc-${k + 1}` },
-        HC_LABELS[k],
-        () => deck.hotCue(k),
-        () => deck.clearHotCue(k),
-      );
+      const b = longPressButton({ class: `btn hc hc-${k + 1}` }, HC_LABELS[k], () => deck.hotCue(k), () => deck.clearHotCue(k));
       this.hcBtns.push(b);
       hc.append(b);
     }
 
-    // Pętle
-    const loops = h('div', { class: 'loops' });
-    for (const n of LOOP_SIZES) {
-      const b = h('button', { class: 'btn small loop', onclick: () => deck.loopBeats(n) }, String(n));
-      this.loopBtns.push(b);
-      loops.append(b);
-    }
-    this.loopExitBtn = h(
+    // ---------- Pętla: ½ | LOOP n | ×2 | reloop ----------
+    const resize = (f: number) => {
+      if (deck.loop?.active) deck.loopResize(f);
+      else this.loopSize = Math.min(LOOP_MAX, Math.max(LOOP_MIN, this.loopSize * f));
+      this.renderState();
+    };
+    this.loopBtn = h(
       'button',
       {
-        class: 'btn small loop-exit',
-        i18nTitle: 'deck.loopExit',
-        onclick: () => (deck.loop?.active ? deck.loopExit() : deck.reloop()),
+        class: 'btn loop-main',
+        i18nTitle: 'deck.autoLoop',
+        onclick: () => {
+          if (deck.loop?.active) deck.loopExit();
+          else deck.loopBeats(this.loopSize);
+        },
       },
-      '⟲',
     );
-    loops.append(
-      h('button', { class: 'btn small', i18nTitle: 'deck.loopHalve', onclick: () => deck.loopResize(0.5) }, '½'),
-      h('button', { class: 'btn small', i18nTitle: 'deck.loopDouble', onclick: () => deck.loopResize(2) }, '×2'),
-      this.loopExitBtn,
+    this.reloopBtn = h('button', { class: 'btn loop-side', i18nTitle: 'deck.reloop', onclick: () => deck.reloop() }, '⟲');
+    const loops = h(
+      'div',
+      { class: 'loopbar' },
+      h('button', { class: 'btn loop-side', i18nTitle: 'deck.loopHalve', onclick: () => resize(0.5) }, '½'),
+      this.loopBtn,
+      h('button', { class: 'btn loop-side', i18nTitle: 'deck.loopDouble', onclick: () => resize(2) }, '×2'),
+      this.reloopBtn,
     );
 
-    // Tempo
+    // ---------- Tempo ----------
     this.tempo = new Fader({
       orientation: 'vertical',
       invert: true,
@@ -139,7 +179,7 @@ export class DeckView {
     this.rangeBtn = h(
       'button',
       {
-        class: 'btn small range',
+        class: 'btn tempo-btn range',
         i18nTitle: 'deck.tempoRange',
         onclick: () => {
           const next = deck.range === 8 ? 16 : deck.range === 16 ? 50 : 8;
@@ -155,23 +195,12 @@ export class DeckView {
       { class: 'deck-tempo' },
       this.rangeBtn,
       this.tempo.el,
+      this.tempoEl,
       h(
         'div',
         { class: 'nudge' },
-        holdButton({ class: 'btn small', i18nTitle: 'deck.nudgeBack' }, '−', () => deck.setNudge(-nudgeAmt), () => deck.setNudge(0)),
-        holdButton({ class: 'btn small', i18nTitle: 'deck.nudgeFwd' }, '+', () => deck.setNudge(nudgeAmt), () => deck.setNudge(0)),
-      ),
-      h(
-        'button',
-        {
-          class: 'btn small',
-          i18nTitle: 'deck.tempoReset',
-          onclick: () => {
-            if (deck.sync) engine.setSync(i, false);
-            deck.setTempo(0);
-          },
-        },
-        '0',
+        holdButton({ class: 'btn tempo-btn', i18nTitle: 'deck.nudgeBack' }, '−', () => deck.setNudge(-nudgeAmt), () => deck.setNudge(0)),
+        holdButton({ class: 'btn tempo-btn', i18nTitle: 'deck.nudgeFwd' }, '+', () => deck.setNudge(nudgeAmt), () => deck.setNudge(0)),
       ),
     );
 
@@ -182,15 +211,10 @@ export class DeckView {
         'div',
         { class: 'deck-head' },
         h('div', { class: 'deck-letter' }, this.letter),
-        h('div', { class: 'deck-info' }, this.title, this.artist, this.statusEl),
-        h('div', { class: 'deck-bpm' }, this.bpmEl, this.tempoEl),
-        h('div', { class: 'deck-meta' }, this.keyEl, this.elapsedEl, this.timeEl),
-        h(
-          'div',
-          { class: 'deck-head-actions' },
-          h('button', { class: 'btn small icon', i18nTitle: 'library.importFiles', onclick: () => hooks.openFile(i) }, '＋'),
-          h('button', { class: 'btn small icon', i18nTitle: 'deck.eject', onclick: () => deck.eject() }, '⏏'),
-        ),
+        h('div', { class: 'deck-info' }, this.title, h('div', { class: 'deck-sub' }, this.artist, this.statusEl), this.loadCta),
+        h('button', { class: 'btn deck-menu', 'aria-label': '⋯', onclick: () => void menu() }, '⋯'),
+        h('div', { class: 'deck-readout' }, this.bpmEl, h('span', { class: 'deck-bpm-unit' }, 'BPM'), this.keyEl),
+        h('div', { class: 'deck-timebox' }, this.timeEl),
       ),
       this.overviewHost,
       h(
@@ -206,7 +230,7 @@ export class DeckView {
             { class: 'transport-row' },
             this.cueBtn,
             this.playBtn,
-            h('div', { class: 'deck-toggles' }, this.syncBtn, this.masterBtn, this.keylockBtn, this.quantBtn),
+            h('div', { class: 'deck-toggles' }, this.syncBtn, this.masterBtn, h('div', { class: 'tgl-pair' }, this.keylockBtn, this.quantBtn)),
           ),
         ),
         tempoCol,
@@ -221,7 +245,6 @@ export class DeckView {
     onFrame(() => this.frame());
   }
 
-  private analysing = false;
   setAnalysing(on: boolean): void {
     this.analysing = on;
     this.renderState();
@@ -229,9 +252,11 @@ export class DeckView {
 
   private renderTrack(): void {
     const tr = this.deck.track;
-    setText(this.title, tr ? tr.title : t('deck.empty'));
+    setText(this.title, tr ? tr.title : '');
     setText(this.artist, tr ? tr.artist : '');
-    setText(this.keyEl, tr?.camelot ? `${tr.camelot} · ${tr.key ?? ''}` : '');
+    setText(this.keyEl, tr?.camelot ?? '');
+    this.keyEl.style.color = camelotColour(tr?.camelot);
+    this.keyEl.hidden = !tr?.camelot;
     this.el.classList.toggle('empty', !tr);
   }
 
@@ -247,29 +272,28 @@ export class DeckView {
     const tr = d.track;
     this.hcBtns.forEach((b, k) => b.classList.toggle('set', tr?.hotCues[k] != null));
     const lp = d.loop;
-    this.loopBtns.forEach((b, k) => b.classList.toggle('on', !!lp?.active && lp.beats === LOOP_SIZES[k]));
-    this.loopExitBtn.classList.toggle('on', !!lp?.active);
-    this.loopExitBtn.disabled = !lp;
+    const active = !!lp?.active;
+    if (active && lp?.beats) this.loopSize = lp.beats;
+    this.loopBtn.classList.toggle('on', active);
+    setText(this.loopBtn, `${t('deck.loop').toUpperCase()} ${loopLabel(active && lp?.beats ? lp.beats : this.loopSize)}`);
+    this.reloopBtn.disabled = !lp || active;
     setText(this.statusEl, d.loading ? t('deck.loading') : this.analysing ? t('deck.analysing') : '');
     const pct = d.tempoPct;
-    setText(this.tempoEl, `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`);
+    setText(this.tempoEl, `${pct >= 0 ? '+' : ''}${pct.toFixed(Math.abs(pct) >= 10 ? 0 : 1)}%`);
+    this.tempoEl.classList.toggle('changed', Math.abs(pct) > 0.001);
     this.renderTrack();
   }
 
   private frame(): void {
     const d = this.deck;
     const pos = d.position;
-    setText(this.timeEl, `-${formatTime(d.duration - pos, true)}`);
-    setText(this.elapsedEl, formatTime(pos, true));
+    setText(this.timeEl, d.track ? `-${formatTime(d.duration - pos, true)}` : '');
     const bpm = d.bpm ? d.bpm * d.rate : undefined;
-    setText(this.bpmEl, bpm ? bpm.toFixed(2) : '—');
-    // Miganie CUE gdy pauza poza punktem cue (jak w CDJ)
+    setText(this.bpmEl, bpm ? bpm.toFixed(1) : '—');
+    const now = performance.now();
     const cue = d.track?.cuePoint ?? 0;
-    const blink = !!d.track && !d.playing && Math.abs(pos - cue) > 0.02 && Math.floor(performance.now() / 400) % 2 === 0;
-    this.cueBtn.classList.toggle('blink', blink);
-    // Pulsowanie PLAY przy pauzie
-    this.playBtn.classList.toggle('blink', !!d.track && !d.playing && Math.floor(performance.now() / 500) % 2 === 0);
-    // Ostrzeżenie o końcu utworu
+    this.cueBtn.classList.toggle('blink', !!d.track && !d.playing && Math.abs(pos - cue) > 0.02 && Math.floor(now / 400) % 2 === 0);
+    this.playBtn.classList.toggle('blink', !!d.track && !d.playing && Math.floor(now / 500) % 2 === 0);
     this.el.classList.toggle('ending', d.playing && d.duration - pos < 30 && d.duration > 0);
   }
 }

@@ -51,7 +51,7 @@ export const en = {
   'deck.loopDouble': 'Double loop',
   'deck.autoLoop': 'Auto loop',
   'deck.eject': 'Eject',
-  'deck.empty': 'Load a track from the library',
+  'deck.empty': 'Load a track',
   'deck.analysing': 'Analysing…',
   'deck.loading': 'Decoding…',
   'deck.bpm': 'BPM',

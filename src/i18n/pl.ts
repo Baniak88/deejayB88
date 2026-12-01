@@ -52,7 +52,7 @@ export const pl: Record<I18nKey, string> = {
   'deck.loopDouble': 'Podwój pętlę',
   'deck.autoLoop': 'Auto pętla',
   'deck.eject': 'Wysuń',
-  'deck.empty': 'Załaduj utwór z biblioteki',
+  'deck.empty': 'Załaduj utwór',
   'deck.analysing': 'Analiza…',
   'deck.loading': 'Dekodowanie…',
   'deck.bpm': 'BPM',

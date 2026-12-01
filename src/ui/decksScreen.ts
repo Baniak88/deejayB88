@@ -1,4 +1,7 @@
 import { h } from './dom';
+import { t } from '../i18n';
+import { openModal } from './modal';
+import { Knob } from './controls';
 import { DeckView, type DeckViewHooks } from './deckView';
 import { MixerView } from './mixerView';
 import { ZoomedWaveform, OverviewWaveform } from './waveformView';
@@ -16,16 +19,28 @@ export class DecksScreen {
   /** Kontener na panel efektów (etap FX). */
   readonly fxHost: HTMLElement;
 
-  constructor(engine: AudioEngine, hooks: DeckViewHooks) {
-    this.deckViews = engine.decks.map((d) => new DeckView(d, engine, hooks));
+  constructor(engine: AudioEngine, hooks: Omit<DeckViewHooks, 'openTrim'>) {
+    const openTrim = (i: number) => {
+      const main = this.mixer.controls.trim[i];
+      const k = new Knob({
+        label: t('mixer.trim'),
+        bipolar: true,
+        value: main.value,
+        def: 0.5,
+        className: 'big-knob',
+        format: (v) => `${((v - 0.5) * 24).toFixed(1)} dB`,
+        onChange: (v) => main.set(v, true),
+      });
+      openModal(`${t(i ? 'deck.b' : 'deck.a')} · ${t('mixer.trim')}`, h('div', { class: 'trim-modal' }, k.el));
+    };
+    this.deckViews = engine.decks.map((d) => new DeckView(d, engine, { ...hooks, openTrim }));
     this.mixer = new MixerView(engine);
     this.zoomed = engine.decks.map((d) => new ZoomedWaveform(d));
     this.overviews = engine.decks.map((d, i) => new OverviewWaveform(d, this.deckViews[i].overviewHost));
     this.waveHost = h(
       'div',
       { class: 'waves' },
-      this.zoomed[0].el,
-      this.zoomed[1].el,
+      h('div', { class: 'waves-stack' }, this.zoomed[0].el, this.zoomed[1].el),
       h(
         'div',
         { class: 'zoom-btns' },

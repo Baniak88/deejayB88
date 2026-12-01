@@ -343,7 +343,7 @@ export class LevelMeter {
   private smooth = 0;
 
   constructor(className = '') {
-    this.el = h('canvas', { class: `meter ${className}`, width: 8, height: 120 });
+    this.el = h('canvas', { class: `meter ${className}`, width: 8, height: 8 });
   }
 
   draw(peak: number): void {
