@@ -22,6 +22,7 @@ import { createActionDispatcher } from './ui/actions';
 import { midiSection } from './ui/midiSettings';
 import { recordButton, fullscreenButton, keepScreenOn } from './ui/topbarExtras';
 import { cueOutputSupported } from './audio/engine';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 initI18n();
 
@@ -199,6 +200,23 @@ async function boot(): Promise<void> {
     openSpotify: (it) => it.spotify && spotify.openInSpotify(it.spotify.id),
   });
   shell.views.sets.append(setsView.el);
+
+  // Android: playlista otwarta z menedżera plików („Otwórz za pomocą” / „Udostępnij” → deejayB88)
+  if (Capacitor.isNativePlatform()) {
+    type PlaylistFile = { name?: string; base64?: string; error?: string };
+    const PlaylistIntent = registerPlugin<{
+      addListener(ev: 'file', fn: (d: PlaylistFile) => void): Promise<{ remove(): void }>;
+    }>('PlaylistIntent');
+    void PlaylistIntent.addListener('file', (d) => {
+      if (d.error || !d.base64) {
+        toast(`${t('sets.importError')}: ${d.error ?? ''}`, 'error', 6000);
+        return;
+      }
+      const bytes = Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0));
+      shell.setTab('sets');
+      void setsView.importFile(new Blob([bytes]), d.name ?? 'playlist.m3u');
+    });
+  }
 
   const spView = new SpotifyView({
     loadTrack: (d, tr) => void loadTrack(d, tr),

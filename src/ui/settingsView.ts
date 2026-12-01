@@ -47,7 +47,7 @@ export function openSettings(): void {
       'div',
       { class: 'settings-section stack' },
       h('h3', null, t('settings.about')),
-      h('p', { class: 'muted small' }, `deejayB88 · ${t('settings.version')} ${__APP_VERSION__}`),
+      h('p', { class: 'muted small' }, `deejayB88 · ${t('settings.version')} ${__APP_VERSION__}${import.meta.env.VITE_BUILD ? ` (build ${import.meta.env.VITE_BUILD})` : ''}`),
       h('p', { class: 'muted small' }, t('spotify.limitations')),
     ),
   );

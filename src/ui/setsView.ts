@@ -341,12 +341,28 @@ export class SetsView {
     return box;
   }
 
+  /** Import pliku wybranego w aplikacji lub otwartego z menedżera plików: rozpoznaje JSON setu albo M3U. */
+  async importFile(f: Blob, name: string): Promise<void> {
+    try {
+      const text = await readPlaylistText(f);
+      if (/^\s*\{/.test(text)) await this.importJsonText(text);
+      else await this.importM3uText(text, name);
+    } catch (e) {
+      console.error(e);
+      toast(`${t('sets.importError')}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
+    }
+  }
+
   /** Import playlisty M3U/M3U8 (np. wyeksportowanej z MusicFlow) jako setu. */
   private async importM3u(): Promise<void> {
     const f = this.m3uInput.files?.[0];
     this.m3uInput.value = '';
     if (!f) return;
-    const pl = parseM3u(await readPlaylistText(f));
+    await this.importFile(f, f.name);
+  }
+
+  private async importM3uText(text: string, fileName: string): Promise<void> {
+    const pl = parseM3u(text);
     if (!pl.entries.length) {
       toast(t('sets.m3uError'), 'error');
       return;
@@ -366,8 +382,8 @@ export class SetsView {
         note: '',
       };
     });
-    const s = await library.createSet(pl.name ?? f.name.replace(/\.m3u8?$/i, ''), items);
-    this.currentId = s.id;
+    const s = await library.createSet(pl.name ?? fileName.replace(/\.m3u8?$/i, ''), items);
+    this.open(s.id);
     toast(t('spotify.imported', { n: items.length, m: matched }), 'ok');
   }
 
@@ -375,8 +391,12 @@ export class SetsView {
     const f = this.importInput.files?.[0];
     this.importInput.value = '';
     if (!f) return;
+    await this.importFile(f, f.name);
+  }
+
+  private async importJsonText(text: string): Promise<void> {
     try {
-      const data = parseSetJson(await f.text());
+      const data = parseSetJson(text);
       // Dopasuj utwory po id lub (nazwa pliku + tytuł)
       const items: SetItem[] = data.set.items.map((it) => {
         let trackId = it.trackId && library.get(it.trackId) ? it.trackId : undefined;
@@ -388,7 +408,7 @@ export class SetsView {
         return { ...it, uid: uid('i'), trackId };
       });
       const s = await library.createSet(data.set.name, items, data.set.source);
-      this.currentId = s.id;
+      this.open(s.id);
       toast(t('sets.imported'), 'ok');
     } catch {
       toast(t('sets.importError'), 'error');
