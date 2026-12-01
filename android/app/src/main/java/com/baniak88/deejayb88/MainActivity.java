@@ -7,14 +7,20 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.WindowManager;
+import android.webkit.MimeTypeMap;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.activity.EdgeToEdge;
 import androidx.core.content.IntentCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.WebViewListener;
 import java.io.File;
@@ -23,12 +29,82 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 public class MainActivity extends BridgeActivity {
 
     private static final int MAX_PLAYLIST_BYTES = 5 * 1024 * 1024;
+
+    // ---------- Wybór plików dla <input type="file"> ----------
+    // Własna obsługa zamiast BridgeWebChromeClient.showFilePicker z Capacitora, który wywraca
+    // aplikację (NullPointerException), gdy WebView nie ustawi typu MIME w intencji – np. dla
+    // accept="*/*" w WebView na Androidzie 17.
+    private ValueCallback<Uri[]> fileCallback;
+    private final ActivityResultLauncher<Intent> fileLauncher = registerForActivityResult(
+        new ActivityResultContracts.StartActivityForResult(),
+        (result) -> {
+            ValueCallback<Uri[]> cb = fileCallback;
+            fileCallback = null;
+            if (cb == null) return;
+            Uri[] uris = null;
+            Intent data = result.getData();
+            if (result.getResultCode() == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    uris = new Uri[n];
+                    for (int i = 0; i < n; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    uris = new Uri[] { data.getData() };
+                }
+            }
+            cb.onReceiveValue(uris);
+        }
+    );
+
+    /** Buduje intencję wyboru pliku z atrybutu accept: rozszerzenia → MIME, symbol wieloznaczny = bez filtra. */
+    static List<String> mimeTypesFor(String[] accept) {
+        List<String> mimes = new ArrayList<>();
+        if (accept == null) return mimes;
+        for (String raw : accept) {
+            if (raw == null) continue;
+            for (String part : raw.split(",")) {
+                String a = part.trim().toLowerCase(Locale.ROOT);
+                if (a.isEmpty()) continue;
+                if (a.equals("*/*") || a.equals("*")) return new ArrayList<>(); // dowolny plik
+                String mime = a;
+                if (a.startsWith(".")) {
+                    mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(a.substring(1));
+                    if (mime == null) continue;
+                }
+                if (!mimes.contains(mime)) mimes.add(mime);
+            }
+        }
+        return mimes;
+    }
+
+    private boolean openFilePicker(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        fileCallback = callback;
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        List<String> mimes = mimeTypesFor(params.getAcceptTypes());
+        if (!mimes.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+        if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+        try {
+            fileLauncher.launch(intent);
+        } catch (Exception e) {
+            fileCallback = null;
+            callback.onReceiveValue(null);
+        }
+        return true;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -103,6 +179,12 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
         WebView wv = getBridge().getWebView();
         wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        wv.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                return openFilePicker(callback, params);
+            }
+        });
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
