@@ -5,7 +5,8 @@ biblioteka, sety i integracja ze Spotify. Działa jako **PWA** (także offline) 
 zbudowana przez Capacitor. Głównym celem jest telefon z Androidem w poziomie i w pionie.
 
 - PWA: `https://baniak88.github.io/deejayB88/` (po włączeniu GitHub Pages – patrz niżej)
-- APK: artefakt `deejayB88-apk` w każdym przebiegu workflow **Build Android APK** (zakładka *Actions*)
+- APK: **<https://github.com/Baniak88/deejayB88/releases/tag/apk-latest>** – najnowszy build z `main`, do pobrania prosto na telefon
+  (dodatkowo artefakt `deejayB88-apk` w każdym przebiegu workflow **Build Android APK**)
 
 Interfejs jest po polsku i po angielsku (British English); język wybierany jest wg ustawień urządzenia,
 z możliwością ręcznej zmiany w **Ustawieniach (⚙)**.

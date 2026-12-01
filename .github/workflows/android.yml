@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -70,3 +73,16 @@ jobs:
           name: deejayB88-apk
           path: out/*.apk
           if-no-files-found: error
+
+      # Najnowszy APK jako wydanie „apk-latest” – do pobrania prosto na telefon (bez logowania i ZIP-a).
+      - name: Publish APK release (apk-latest)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest out/*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "deejayB88 – najnowszy APK (build ${{ github.run_number }})" \
+            --notes "Automatyczny build z gałęzi main, commit ${GITHUB_SHA::7}. Pobierz deejayB88-debug.apk na telefonie z Androidem 8+ i zainstaluj (zezwól na instalację z nieznanych źródeł)."
