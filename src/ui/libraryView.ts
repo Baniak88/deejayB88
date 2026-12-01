@@ -35,7 +35,8 @@ export class LibraryView {
 
   constructor(private hooks: LibraryHooks) {
     this.fileInput = h('input', { type: 'file', multiple: true, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', hidden: true });
-    this.dirInput = h('input', { type: 'file', multiple: true, hidden: true, webkitdirectory: true });
+    // Każde pole pliku musi mieć accept – bez niego wybierak w aplikacji Android (Capacitor) się wywraca.
+    this.dirInput = h('input', { type: 'file', multiple: true, hidden: true, webkitdirectory: true, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus' });
     this.relinkInput = h('input', { type: 'file', accept: 'audio/*', hidden: true });
     this.fileInput.addEventListener('change', () => this.importFromInput(this.fileInput));
     this.dirInput.addEventListener('change', () => this.importFromInput(this.dirInput));

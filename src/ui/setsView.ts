@@ -18,6 +18,8 @@ export interface SetsHooks {
   openSpotify?(item: SetItem): void;
 }
 
+const ANY_FILE = '*/*';
+
 /** Tekst playlisty: UTF-8, a gdy plik jest w starym kodowaniu (Windows-1250/1252) – ponowne dekodowanie. */
 async function readPlaylistText(f: Blob): Promise<string> {
   const buf = await f.arrayBuffer();
@@ -44,11 +46,11 @@ export class SetsView {
   constructor(private hooks: SetsHooks) {
     this.segSets = h('button', { 'aria-pressed': 'true', i18n: 'tab.sets', onclick: () => this.setMode('sets') });
     this.segHist = h('button', { 'aria-pressed': 'false', i18n: 'tab.history', onclick: () => this.setMode('history') });
-    // Bez filtra „accept”: Android tłumaczy rozszerzenia na typy MIME niekonsekwentnie i potrafi
-    // wyszarzyć pliki .m3u/.json w wybieraku. Zawartość sprawdzamy dopiero po wczytaniu.
-    this.importInput = h('input', { type: 'file', hidden: true });
+    // accept="*/*": rozszerzenia (.m3u/.json) Android tłumaczy na typy MIME niekonsekwentnie
+    // i wyszarza pliki, a pole BEZ accept wywraca wybierak Capacitora (NPE). Zawartość sprawdzamy po wczytaniu.
+    this.importInput = h('input', { type: 'file', accept: ANY_FILE, hidden: true });
     this.importInput.addEventListener('change', () => void this.importJson());
-    this.m3uInput = h('input', { type: 'file', hidden: true });
+    this.m3uInput = h('input', { type: 'file', accept: ANY_FILE, hidden: true });
     this.m3uInput.addEventListener('change', () => void this.importM3u());
     this.body = h('div', { class: 'sets-body' });
     this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput, this.m3uInput);
