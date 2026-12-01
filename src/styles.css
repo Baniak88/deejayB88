@@ -513,3 +513,4 @@ textarea.note { min-height: 32px !important; padding: 4px 10px; font-size: 12px;
   .topbar { justify-content: space-between; }
   .logo { font-size: 16px; gap: 6px; }
 }
+.diag-log { max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: 11px; margin: 0; }

@@ -23,8 +23,11 @@ import { midiSection } from './ui/midiSettings';
 import { recordButton, fullscreenButton, keepScreenOn } from './ui/topbarExtras';
 import { cueOutputSupported } from './audio/engine';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { installErrorLogging, logError, logText, clearLog, copyText } from './util/diagnostics';
+import { openModal } from './ui/modal';
 
 initI18n();
+installErrorLogging();
 
 const shell = new AppShell(document.getElementById('app')!);
 
@@ -43,6 +46,19 @@ function toDeckTrack(tr: Track): DeckTrack {
     hotCues: [...(tr.hotCues ?? [null, null, null, null])],
     cuePoint: tr.cuePoint,
   };
+}
+
+function showReport(title: string, report: string): void {
+  openModal(
+    title,
+    h(
+      'div',
+      { class: 'stack' },
+      h('p', null, t('diag.crashInfo')),
+      h('pre', { class: 'code diag-log' }, report),
+      h('button', { class: 'btn primary', onclick: async () => (await copyText(report)) && toast(t('diag.copied'), 'ok') }, t('diag.copy')),
+    ),
+  );
 }
 
 async function boot(): Promise<void> {
@@ -181,7 +197,8 @@ async function boot(): Promise<void> {
     const m = engine.master !== null ? engine.decks[engine.master] : engine.decks.find((d) => d.playing);
     return m?.track ? { bpm: m.effectiveBpm, camelot: m.track.camelot } : null;
   };
-  const libView = new LibraryView({ loadTrack: (d, tr) => void loadTrack(d, tr), reference });
+  let importPlaylist: (f: File) => void = () => undefined;
+  const libView = new LibraryView({ loadTrack: (d, tr) => void loadTrack(d, tr), reference, importPlaylist: (f) => importPlaylist(f) });
   shell.views.library.append(libView.el);
   engine.on('master', () => libView.refresh());
 
@@ -200,13 +217,23 @@ async function boot(): Promise<void> {
     openSpotify: (it) => it.spotify && spotify.openInSpotify(it.spotify.id),
   });
   shell.views.sets.append(setsView.el);
+  importPlaylist = (f) => {
+    shell.setTab('sets');
+    void setsView.importFile(f, f.name);
+  };
 
   // Android: playlista otwarta z menedżera plików („Otwórz za pomocą” / „Udostępnij” → deejayB88)
   if (Capacitor.isNativePlatform()) {
     type PlaylistFile = { name?: string; base64?: string; error?: string };
     const PlaylistIntent = registerPlugin<{
       addListener(ev: 'file', fn: (d: PlaylistFile) => void): Promise<{ remove(): void }>;
+      addListener(ev: 'crash', fn: (d: { report: string }) => void): Promise<{ remove(): void }>;
     }>('PlaylistIntent');
+    // Raport z poprzedniej awarii natywnej – do skopiowania i przesłania
+    void PlaylistIntent.addListener('crash', ({ report }) => {
+      logError(`NATIVE CRASH\n${report}`);
+      showReport(t('diag.crashTitle'), report);
+    });
     void PlaylistIntent.addListener('file', (d) => {
       if (d.error || !d.base64) {
         toast(`${t('sets.importError')}: ${d.error ?? ''}`, 'error', 6000);
@@ -227,6 +254,25 @@ async function boot(): Promise<void> {
   });
   shell.views.spotify.append(spView.el);
   void spotify.init((e) => toast(`${t('spotify.loginError')}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000));
+
+  addSettingsSection({
+    render: () => {
+      const text = logText();
+      return h(
+        'div',
+        { class: 'stack' },
+        h('h3', null, t('diag.title')),
+        h('div', { class: 'muted small' }, `${navigator.userAgent}`),
+        text ? h('pre', { class: 'code diag-log' }, text) : h('p', { class: 'muted small' }, t('diag.empty')),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { class: 'btn small', onclick: async () => (await copyText(`${navigator.userAgent}\n\n${logText()}`)) && toast(t('diag.copied'), 'ok') }, t('diag.copy')),
+          h('button', { class: 'btn small', onclick: () => clearLog() }, t('diag.clear')),
+        ),
+      );
+    },
+  });
 
   addSettingsSection({
     render: () => {
@@ -304,6 +350,7 @@ async function boot(): Promise<void> {
 
 boot().catch((e) => {
   console.error(e);
+  logError(`boot: ${e instanceof Error ? `${e.message}\n${e.stack}` : String(e)}`);
   toast(String(e), 'error', 8000);
 });
 

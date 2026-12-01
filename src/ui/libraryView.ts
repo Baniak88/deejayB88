@@ -14,7 +14,12 @@ export interface LibraryHooks {
   loadTrack(deck: number, track: Track): void;
   /** Utwór aktualnie grający na decku mastera (do podświetlania pasujących). */
   reference(): { bpm?: number; camelot?: string } | null;
+  /** Playlisty (.m3u/.m3u8) i sety (.json) wybrane razem z plikami audio. */
+  importPlaylist(file: File): void;
 }
+
+const PLAYLIST_EXT = /\.(m3u8?|json)$/i;
+const AUDIO_ACCEPT = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.m3u,.m3u8';
 
 const PAGE = 120;
 
@@ -34,7 +39,7 @@ export class LibraryView {
   private relinkId = '';
 
   constructor(private hooks: LibraryHooks) {
-    this.fileInput = h('input', { type: 'file', multiple: true, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', hidden: true });
+    this.fileInput = h('input', { type: 'file', multiple: true, accept: AUDIO_ACCEPT, hidden: true });
     // Każde pole pliku musi mieć accept – bez niego wybierak w aplikacji Android (Capacitor) się wywraca.
     this.dirInput = h('input', { type: 'file', multiple: true, hidden: true, webkitdirectory: true, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus' });
     this.relinkInput = h('input', { type: 'file', accept: 'audio/*', hidden: true });
@@ -134,8 +139,10 @@ export class LibraryView {
   }
 
   private async importFromInput(input: HTMLInputElement): Promise<void> {
-    const files = [...(input.files ?? [])].filter((f) => isAudioFile(f.name, f.type));
+    const all = [...(input.files ?? [])];
     input.value = '';
+    for (const f of all.filter((x) => PLAYLIST_EXT.test(x.name))) this.hooks.importPlaylist(f);
+    const files = all.filter((f) => !PLAYLIST_EXT.test(f.name) && isAudioFile(f.name, f.type));
     if (!files.length) return;
     toast(t('library.importing', { n: files.length }));
     this.report(await library.importFiles(files));

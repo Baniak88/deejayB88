@@ -202,6 +202,13 @@ export const pl: Record<I18nKey, string> = {
   'settings.resetAll': 'Usuń wszystkie dane',
   'settings.resetConfirm': 'Usunąć całą bibliotekę, sety i historię z tego urządzenia?',
 
+  'diag.title': 'Diagnostyka',
+  'diag.crashTitle': 'Ostatnio aplikacja nieoczekiwanie się zamknęła',
+  'diag.crashInfo': 'Skopiuj ten raport i wyślij go twórcy aplikacji – widać w nim, co poszło nie tak.',
+  'diag.copy': 'Kopiuj raport',
+  'diag.copied': 'Skopiowano do schowka',
+  'diag.empty': 'Brak zapisanych błędów.',
+  'diag.clear': 'Wyczyść dziennik',
   'midi.title': 'Kontroler MIDI',
   'midi.notSupported': 'Ta przeglądarka nie obsługuje Web MIDI.',
   'midi.enable': 'Połącz MIDI',

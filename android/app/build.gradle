@@ -9,6 +9,9 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
     namespace = "com.baniak88.deejayb88"
+    buildFeatures {
+        buildConfig = true
+    }
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.baniak88.deejayb88"

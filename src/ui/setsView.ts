@@ -7,6 +7,7 @@ import { totalDuration, moveItem, suggestNext, exportTxt, exportCsv, exportM3u, 
 import { saveBlob } from '../library/storage';
 import { chooseFrom, promptText, confirmDialog } from './modal';
 import { keyBadge } from './trackBits';
+import { logError } from '../util/diagnostics';
 import { parseM3u, matchEntry, entryInfo, isUrl } from '../library/m3u';
 import type { Track } from '../types';
 
@@ -349,6 +350,7 @@ export class SetsView {
       else await this.importM3uText(text, name);
     } catch (e) {
       console.error(e);
+      logError(`import ${name}: ${e instanceof Error ? `${e.message}\n${e.stack}` : String(e)}`);
       toast(`${t('sets.importError')}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
     }
   }

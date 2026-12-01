@@ -7,6 +7,8 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.core.content.IntentCompat;
 import androidx.core.view.WindowCompat;
@@ -14,6 +16,13 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.WebViewListener;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
@@ -23,9 +32,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        installCrashLogger();
         registerPlugin(PlaylistIntentPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        protectWebView();
+        reportPreviousCrash();
         // Aplikacja DJ: ekran nie gaśnie, a cała wysokość jest dla decków.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
@@ -42,6 +54,64 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideSystemBars();
+    }
+
+    private File crashFile() {
+        return new File(getFilesDir(), "last-crash.txt");
+    }
+
+    private void writeCrash(String text) {
+        try (FileOutputStream out = new FileOutputStream(crashFile())) {
+            String header = "deejayB88 " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\n"
+                + "Android " + android.os.Build.VERSION.RELEASE + " / " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\n\n";
+            out.write((header + text).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            // nie da się zapisać – trudno
+        }
+    }
+
+    /** Zapisuje stos wywołań nieobsłużonego wyjątku, aby pokazać go przy następnym uruchomieniu. */
+    private void installCrashLogger() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            StringWriter sw = new StringWriter();
+            error.printStackTrace(new PrintWriter(sw));
+            writeCrash("Thread: " + thread.getName() + "\n" + sw);
+            if (previous != null) previous.uncaughtException(thread, error);
+        });
+    }
+
+    private void reportPreviousCrash() {
+        File f = crashFile();
+        if (!f.exists()) return;
+        try {
+            String report = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            PlaylistIntentPlugin.deliverCrash(report);
+        } catch (Exception ignored) {
+            // brak raportu
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    /**
+     * Gdy aplikacja jest w tle (np. otwarty wybierak plików), Android może zabić proces WebView
+     * z braku pamięci. Bez obsługi kończy to całą aplikację – podnosimy priorytet renderera
+     * i w razie utraty odtwarzamy aktywność zamiast się zamykać.
+     */
+    private void protectWebView() {
+        if (getBridge() == null) return;
+        WebView wv = getBridge().getWebView();
+        wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                writeCrash("WebView renderer gone (didCrash=" + detail.didCrash() + ", priority=" + detail.rendererPriorityAtExit() + ")\n"
+                    + "Najczęściej: brak pamięci, gdy aplikacja była w tle.");
+                recreate();
+                return true;
+            }
+        });
     }
 
     /** Tryb immersyjny: paski systemowe pojawiają się tylko po przesunięciu palcem od krawędzi. */

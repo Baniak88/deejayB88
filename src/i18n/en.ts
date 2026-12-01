@@ -201,6 +201,13 @@ export const en = {
   'settings.resetAll': 'Delete all data',
   'settings.resetConfirm': 'Delete the whole library, sets and history from this device?',
 
+  'diag.title': 'Diagnostics',
+  'diag.crashTitle': 'The app closed unexpectedly last time',
+  'diag.crashInfo': 'Copy this report and send it to the developer – it shows what went wrong.',
+  'diag.copy': 'Copy report',
+  'diag.copied': 'Copied to the clipboard',
+  'diag.empty': 'No errors recorded.',
+  'diag.clear': 'Clear log',
   'midi.title': 'MIDI controller',
   'midi.notSupported': 'Web MIDI is not supported in this browser.',
   'midi.enable': 'Connect MIDI',

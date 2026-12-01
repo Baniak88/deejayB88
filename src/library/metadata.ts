@@ -9,6 +9,7 @@ export interface TagInfo {
 
 const AUDIO_EXT = /\.(mp3|m4a|aac|mp4|wav|wave|flac|ogg|oga|opus|webm|aif|aiff)$/i;
 export function isAudioFile(name: string, type = ''): boolean {
+  if (/\.(m3u8?|pls|cue|json|txt)$/i.test(name)) return false; // playlisty mają typ audio/x-mpegurl
   return type.startsWith('audio/') || AUDIO_EXT.test(name);
 }
 

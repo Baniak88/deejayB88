@@ -12,6 +12,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class PlaylistIntentPlugin extends Plugin {
     private static PlaylistIntentPlugin instance;
     private static JSObject pending;
+    private static JSObject pendingCrash;
 
     @Override
     public void load() {
@@ -19,6 +20,21 @@ public class PlaylistIntentPlugin extends Plugin {
         if (pending != null) {
             notifyListeners("file", pending, true);
             pending = null;
+        }
+        if (pendingCrash != null) {
+            notifyListeners("crash", pendingCrash, true);
+            pendingCrash = null;
+        }
+    }
+
+    /** Raport z poprzedniej awarii (pokazywany w aplikacji, aby można go było przesłać). */
+    static void deliverCrash(String report) {
+        JSObject data = new JSObject();
+        data.put("report", report);
+        if (instance != null) {
+            instance.notifyListeners("crash", data, true);
+        } else {
+            pendingCrash = data;
         }
     }
 
