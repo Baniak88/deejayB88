@@ -18,6 +18,18 @@ export interface SetsHooks {
   openSpotify?(item: SetItem): void;
 }
 
+/** Tekst playlisty: UTF-8, a gdy plik jest w starym kodowaniu (Windows-1250/1252) – ponowne dekodowanie. */
+async function readPlaylistText(f: Blob): Promise<string> {
+  const buf = await f.arrayBuffer();
+  const utf8 = new TextDecoder('utf-8').decode(buf);
+  if (!utf8.includes('\ufffd')) return utf8;
+  try {
+    return new TextDecoder('windows-1250').decode(buf);
+  } catch {
+    return utf8;
+  }
+}
+
 export class SetsView {
   readonly el: HTMLElement;
   private body: HTMLElement;
@@ -32,9 +44,11 @@ export class SetsView {
   constructor(private hooks: SetsHooks) {
     this.segSets = h('button', { 'aria-pressed': 'true', i18n: 'tab.sets', onclick: () => this.setMode('sets') });
     this.segHist = h('button', { 'aria-pressed': 'false', i18n: 'tab.history', onclick: () => this.setMode('history') });
-    this.importInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    // Bez filtra „accept”: Android tłumaczy rozszerzenia na typy MIME niekonsekwentnie i potrafi
+    // wyszarzyć pliki .m3u/.json w wybieraku. Zawartość sprawdzamy dopiero po wczytaniu.
+    this.importInput = h('input', { type: 'file', hidden: true });
     this.importInput.addEventListener('change', () => void this.importJson());
-    this.m3uInput = h('input', { type: 'file', accept: '.m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,application/vnd.apple.mpegurl', hidden: true });
+    this.m3uInput = h('input', { type: 'file', hidden: true });
     this.m3uInput.addEventListener('change', () => void this.importM3u());
     this.body = h('div', { class: 'sets-body' });
     this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput, this.m3uInput);
@@ -330,7 +344,7 @@ export class SetsView {
     const f = this.m3uInput.files?.[0];
     this.m3uInput.value = '';
     if (!f) return;
-    const pl = parseM3u(await f.text());
+    const pl = parseM3u(await readPlaylistText(f));
     if (!pl.entries.length) {
       toast(t('sets.m3uError'), 'error');
       return;
