@@ -137,3 +137,42 @@ export function bestMatch<T extends MatchCandidate>(remote: RemoteTrack, locals:
   }
   return best;
 }
+
+/** Usuwa „szum” typowy dla tytułów z YouTube / YouTube Music. */
+export function cleanVideoTitle(title: string): string {
+  return title
+    .replace(/[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|teledysk|clip|hd|hq|4k|music video|live)\b[^)\]]*[)\]]/gi, ' ')
+    .replace(/\s+[|｜].*$/, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Kanał „Wykonawca - Topic” (YouTube Music) → „Wykonawca”. */
+export function cleanChannel(artist: string): string {
+  return artist.replace(/\s*-\s*topic$/i, '').replace(/\bvevo$/i, '').trim();
+}
+
+/**
+ * Dopasowanie pozycji z playlisty (np. YouTube Music z MusicFlow) do pliku lokalnego.
+ * Próbuje kilku interpretacji: tytuł + kanał oraz „Wykonawca - Tytuł” zapisane w samym tytule
+ * (kanał bywa wtedy nazwą składanki, np. „EDM Channel”).
+ */
+export function matchLoose<T extends MatchCandidate>(title: string, artist: string, duration: number | undefined, locals: T[]): { track: T; score: number } | null {
+  const t = cleanVideoTitle(title);
+  const a = cleanChannel(artist);
+  const candidates: RemoteTrack[] = [{ title: t, artists: a, duration }];
+  const sep = /\s+[-–—]\s+/.exec(t);
+  if (sep) {
+    const left = t.slice(0, sep.index).trim();
+    const right = t.slice(sep.index + sep[0].length).trim();
+    candidates.push({ title: right, artists: left, duration });
+    // utwory z gościem: „A ft B - Tytuł”
+    candidates.push({ title: right, artists: left.split(/\s+(?:ft\.?|feat\.?|x|&)\s+/i), duration });
+  }
+  let best: { track: T; score: number } | null = null;
+  for (const c of candidates) {
+    const m = bestMatch(c, locals);
+    if (m && (!best || m.score > best.score)) best = m;
+  }
+  return best;
+}

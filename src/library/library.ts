@@ -4,6 +4,7 @@ import { Emitter } from '../util/emitter';
 import { isAudioFile, parseFileName, probeDuration, readTags } from './metadata';
 import { storeFile, storeHandle, getFile, deleteFile } from './storage';
 import { toCamelot } from '../analysis/camelot';
+import { matchLoose } from '../spotify/match';
 import { analysisService, decodeForAnalysis } from '../analysis/service';
 
 export interface LibraryEvents extends Record<string, unknown> {
@@ -11,6 +12,7 @@ export interface LibraryEvents extends Record<string, unknown> {
   sets: void;
   history: void;
   progress: { done: number; total: number } | null;
+  relinked: number;
 }
 
 /** Biblioteka utworów, sety i historia – warstwa nad IndexedDB. */
@@ -98,7 +100,31 @@ export class Library extends Emitter<LibraryEvents> {
     }
     this.emit('progress', null);
     this.emit('tracks', undefined);
+    if (added.length) {
+      const n = await this.relinkSets();
+      if (n) this.emit('relinked', n);
+    }
     return added;
+  }
+
+  /** Podpina pliki lokalne do pozycji setów, które ich nie mają (np. po imporcie playlisty z MusicFlow). */
+  async relinkSets(): Promise<number> {
+    let linked = 0;
+    for (const s of await db.sets.toArray()) {
+      let changed = false;
+      for (const it of s.items) {
+        if (it.trackId && this.byId.has(it.trackId)) continue;
+        const m = matchLoose(it.spotify?.title ?? it.title, it.spotify?.artist ?? it.artist, it.duration ?? it.spotify?.duration, this.cache);
+        if (m) {
+          it.trackId = m.track.id;
+          changed = true;
+          linked++;
+        }
+      }
+      if (changed) await db.sets.put(s);
+    }
+    if (linked) this.emit('sets', undefined);
+    return linked;
   }
 
   /** Podmienia plik audio (np. gdy plik z sesji przepadł). */

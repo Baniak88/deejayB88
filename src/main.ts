@@ -215,6 +215,7 @@ async function boot(): Promise<void> {
       }
     },
     openSpotify: (it) => it.spotify && spotify.openInSpotify(it.spotify.id),
+    openLibrary: () => shell.setTab('library'),
   });
   shell.views.sets.append(setsView.el);
   importPlaylist = (f) => {

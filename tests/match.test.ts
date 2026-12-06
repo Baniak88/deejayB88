@@ -54,3 +54,26 @@ describe('dopasowanie Spotify → pliki lokalne', () => {
     expect(titleSimilarity('Sandstorm', 'Sandstorm (Original Mix)')).toBe(1);
   });
 });
+
+import { cleanVideoTitle, matchLoose } from '../src/spotify/match';
+
+describe('dopasowanie tytułów z YouTube (MusicFlow)', () => {
+  const lib = [
+    { id: 'bajm1', title: 'Jezioro szczęścia', artist: 'Bajm', duration: 250 },
+    { id: 'bajm2', title: 'Miłość i ja (K-Force Remix)', artist: 'Bajm', duration: 240 },
+    { id: 'yogi', title: 'Follow U', artist: 'Yogi feat. Ayah Marar', duration: 200 },
+    { id: 'wh', title: 'Fight For Tomorrow', artist: 'Whylde', duration: 210 },
+  ];
+  it('czyści tytuły filmów', () => {
+    expect(cleanVideoTitle('Bajm - Jezioro Szczęścia (Official Video) [HD]')).toBe('Bajm - Jezioro Szczęścia');
+    expect(cleanVideoTitle('Song | Lyrics')).toBe('Song');
+    expect(cleanVideoTitle('Opus (Four Tet Remix)')).toBe('Opus (Four Tet Remix)');
+  });
+  it('rozpoznaje „Wykonawca - Tytuł” w tytule, gdy kanał to składanka', () => {
+    expect(matchLoose('Bajm - Jezioro Szczęścia', 'EDM Channel', undefined, lib)?.track.id).toBe('bajm1');
+    expect(matchLoose('Bajm - Miłość i ja (K-Force Remix)', 'K-FORCE', undefined, lib)?.track.id).toBe('bajm2');
+    expect(matchLoose("Yogi ft Ayah Marar - 'Follow U' (Official Video)", 'Ministry of Sound', undefined, lib)?.track.id).toBe('yogi');
+    expect(matchLoose('Fight For Tomorrow', 'Whylde - Topic', undefined, lib)?.track.id).toBe('wh');
+    expect(matchLoose('Inny utwór', 'EDM Channel', undefined, lib)).toBeNull();
+  });
+});

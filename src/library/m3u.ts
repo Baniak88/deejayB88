@@ -1,6 +1,6 @@
 import type { Track } from '../types';
 import { parseFileName } from './metadata';
-import { bestMatch } from '../spotify/match';
+import { matchLoose } from '../spotify/match';
 
 /** Pozycja playlisty M3U / rozszerzonej M3U (format zgodny z MusicFlow). */
 export interface M3uEntry {
@@ -78,5 +78,5 @@ export function matchEntry(e: M3uEntry, library: Track[]): Track | null {
   }
   const info = entryInfo(e);
   if (isUrl(info.title)) return null;
-  return bestMatch({ title: info.title, artists: info.artist, duration: e.duration }, library)?.track ?? null;
+  return matchLoose(info.title, info.artist, e.duration, library)?.track ?? null;
 }

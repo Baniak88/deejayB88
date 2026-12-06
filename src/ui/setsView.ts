@@ -8,6 +8,7 @@ import { saveBlob } from '../library/storage';
 import { chooseFrom, promptText, confirmDialog } from './modal';
 import { keyBadge } from './trackBits';
 import { logError } from '../util/diagnostics';
+import { titleSimilarity } from '../spotify/match';
 import { parseM3u, matchEntry, entryInfo, isUrl } from '../library/m3u';
 import type { Track } from '../types';
 
@@ -17,6 +18,8 @@ export interface SetsHooks {
   exportToSpotify?(set: DjSet): Promise<void>;
   spotifyAvailable?(): boolean;
   openSpotify?(item: SetItem): void;
+  /** Przejście do biblioteki (dodawanie plików). */
+  openLibrary?(): void;
 }
 
 const ANY_FILE = '*/*';
@@ -42,6 +45,8 @@ export class SetsView {
   private segHist: HTMLButtonElement;
   private importInput: HTMLInputElement;
   private m3uInput: HTMLInputElement;
+  private attachInput: HTMLInputElement;
+  private attachTarget: { set: DjSet; uid: string } | null = null;
   private selectedUid: string | null = null;
 
   constructor(private hooks: SetsHooks) {
@@ -53,11 +58,14 @@ export class SetsView {
     this.importInput.addEventListener('change', () => void this.importJson());
     this.m3uInput = h('input', { type: 'file', accept: ANY_FILE, hidden: true });
     this.m3uInput.addEventListener('change', () => void this.importM3u());
+    this.attachInput = h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus', hidden: true });
+    this.attachInput.addEventListener('change', () => void this.attachFromInput());
     this.body = h('div', { class: 'sets-body' });
-    this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput, this.m3uInput);
+    this.el = h('div', { class: 'sets' }, h('div', { class: 'toolbar' }, h('div', { class: 'seg' }, this.segSets, this.segHist)), this.body, this.importInput, this.m3uInput, this.attachInput);
     library.on('sets', () => this.mode === 'sets' && void this.render());
     library.on('history', () => this.mode === 'history' && void this.render());
     library.on('tracks', () => void this.render());
+    library.on('relinked', (n) => toast(t('sets.relinked', { n }), 'ok'));
     onLangChange(() => {
       applyI18n(this.el);
       void this.render();
@@ -189,6 +197,7 @@ export class SetsView {
           ),
         ),
       ),
+      this.missingPanel(set),
       set.items.length > 1 ? h('div', { class: 'muted small' }, t('sets.dragHint')) : null,
       list,
       this.suggestions(set),
@@ -235,13 +244,12 @@ export class SetsView {
             it.spotify ? h('span', { class: 'badge sp' }, 'Spotify') : null,
           ),
         ),
-        h('div', { class: 'tr-bpm' }, tr?.bpm ? tr.bpm.toFixed(1) : ''),
-        keyBadge(tr?.camelot),
+        tr ? h('div', { class: 'tr-bpm' }, tr.bpm ? tr.bpm.toFixed(1) : '') : null,
+        tr ? keyBadge(tr.camelot) : null,
         h('div', { class: 'tr-time' }, dur ? formatTime(dur) : ''),
+        !tr ? h('button', { class: 'btn small attach', title: t('sets.attach'), 'aria-label': t('sets.attach'), onclick: () => void this.attachMenu(set, it) }, '＋') : null,
         tr ? h('button', { class: 'btn small load-a', onclick: () => this.hooks.loadTrack(0, tr) }, 'A') : null,
         tr ? h('button', { class: 'btn small load-b', onclick: () => this.hooks.loadTrack(1, tr) }, 'B') : null,
-        !tr && !it.spotify && it.url ? h('button', { class: 'btn small', title: t('sets.openLink'), onclick: () => window.open(it.url, '_blank', 'noopener') }, '↗') : null,
-        !tr && it.spotify && this.hooks.openSpotify ? h('button', { class: 'btn small', title: t('spotify.open'), onclick: () => this.hooks.openSpotify!(it) }, '↗') : null,
         h(
           'button',
           {
@@ -259,6 +267,86 @@ export class SetsView {
     );
     this.bindDrag(handle, row, set);
     return row;
+  }
+
+  private missingPanel(set: DjSet): HTMLElement | null {
+    const missing = set.items.filter((i) => !i.trackId || !library.get(i.trackId)).length;
+    if (!missing) return null;
+    return h(
+      'div',
+      { class: 'panel missing-panel stack' },
+      h('p', null, t('sets.missingHint', { n: missing })),
+      h('p', { class: 'muted small' }, t('sets.streamNote')),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn small primary', onclick: () => this.hooks.openLibrary?.() }, `♫ ${t('library.importFiles')}`),
+        h(
+          'button',
+          {
+            class: 'btn small',
+            onclick: async () => {
+              const n = await library.relinkSets();
+              toast(n ? t('sets.relinked', { n }) : t('sets.nothingRelinked'), n ? 'ok' : 'info');
+            },
+          },
+          `⟳ ${t('sets.rematch')}`,
+        ),
+      ),
+    );
+  }
+
+  /** Menu ＋ przy utworze bez pliku: plik z telefonu, wybór z biblioteki, otwarcie linku. */
+  private async attachMenu(set: DjSet, it: SetItem): Promise<void> {
+    type A = 'file' | 'lib' | 'link';
+    const opts: { label: string; value: A }[] = [
+      { label: `📁 ${t('sets.attachFile')}`, value: 'file' },
+      { label: `♫ ${t('sets.pickFromLibrary')}`, value: 'lib' },
+    ];
+    const link = it.spotify ? `https://open.spotify.com/track/${it.spotify.id}` : it.url;
+    if (link) opts.push({ label: `↗ ${it.spotify ? t('spotify.open') : t('sets.openLink')}`, value: 'link' });
+    const a = await chooseFrom<A>(`${it.artist ? `${it.artist} – ` : ''}${it.title}`, opts);
+    if (a === 'file') {
+      this.attachTarget = { set, uid: it.uid };
+      this.attachInput.click();
+    } else if (a === 'lib') {
+      if (!library.tracks.length) {
+        toast(t('sets.libraryEmpty'), 'error');
+        return;
+      }
+      // Najbardziej podobne utwory na górze listy
+      const ranked = [...library.tracks]
+        .map((tr) => ({ tr, s: Math.max(titleSimilarity(it.title, tr.title), titleSimilarity(it.title, `${tr.artist} - ${tr.title}`)) }))
+        .sort((x, y) => y.s - x.s)
+        .slice(0, 40);
+      const id = await chooseFrom(
+        t('sets.pickFromLibrary'),
+        ranked.map(({ tr }) => ({ label: `${tr.artist ? `${tr.artist} – ` : ''}${tr.title}`, value: tr.id })),
+      );
+      if (id) await this.link(set, it.uid, id);
+    } else if (a === 'link' && link) {
+      if (it.spotify && this.hooks.openSpotify) this.hooks.openSpotify(it);
+      else window.open(link, '_blank', 'noopener');
+    }
+  }
+
+  private async attachFromInput(): Promise<void> {
+    const f = this.attachInput.files?.[0];
+    this.attachInput.value = '';
+    const target = this.attachTarget;
+    this.attachTarget = null;
+    if (!f || !target) return;
+    const [added] = await library.importFiles([f]);
+    const tr = added ?? library.tracks.find((x) => x.fileName === f.name && x.fileSize === f.size);
+    if (tr) await this.link(target.set, target.uid, tr.id);
+  }
+
+  private async link(set: DjSet, uid: string, trackId: string): Promise<void> {
+    const fresh = (await library.getSet(set.id)) ?? set;
+    const item = fresh.items.find((x) => x.uid === uid);
+    if (!item) return;
+    item.trackId = trackId;
+    await library.saveSet(fresh);
   }
 
   /** Przeciąganie wierszy za uchwyt ≡ (dotyk i mysz, pointer events). */
